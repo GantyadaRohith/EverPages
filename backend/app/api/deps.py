@@ -14,15 +14,20 @@ from app.database.manager import DatabaseManager
 from app.models.documents import User
 from app.repositories.auth import SessionRepository, VerificationTokenRepository
 from app.repositories.capsules import CapsuleRepository
+from app.repositories.contribution_meta import ContributionMetaRepository
 from app.repositories.contributions import ContributionRepository
 from app.repositories.diaries import DiaryRepository
 from app.repositories.letters import LetterRepository
+from app.repositories.notifications import NotificationRepository
+from app.repositories.rate_limits import RateLimitRepository
 from app.repositories.users import UserRepository
 from app.services.auth_service import AuthService
 from app.services.capsule_service import CapsuleService
 from app.services.contribution_service import ContributionService
 from app.services.diary_service import DiaryService
 from app.services.letter_service import LetterService
+from app.services.public_service import PublicDiaryService
+from app.services.rate_limit_service import RateLimiter
 
 
 def get_database_manager(request: Request) -> DatabaseManager:
@@ -87,6 +92,37 @@ def get_letter_service(manager: DatabaseManagerDep) -> LetterService:
 
 CapsuleServiceDep = Annotated[CapsuleService, Depends(get_capsule_service)]
 LetterServiceDep = Annotated[LetterService, Depends(get_letter_service)]
+
+
+def get_rate_limiter(manager: DatabaseManagerDep) -> RateLimiter:
+    return RateLimiter(
+        RateLimitRepository(manager.collection(CollectionName.RATE_LIMITS))
+    )
+
+
+RateLimiterDep = Annotated[RateLimiter, Depends(get_rate_limiter)]
+
+
+def get_public_diary_service(manager: DatabaseManagerDep) -> PublicDiaryService:
+    return PublicDiaryService(
+        diaries=DiaryRepository(manager.collection(CollectionName.DIARIES)),
+        contributions=ContributionRepository(
+            manager.collection(CollectionName.CONTRIBUTIONS)
+        ),
+        meta=ContributionMetaRepository(
+            manager.collection(CollectionName.CONTRIBUTION_META)
+        ),
+        users=UserRepository(manager.collection(CollectionName.USERS)),
+        notifications=NotificationRepository(
+            manager.collection(CollectionName.NOTIFICATIONS)
+        ),
+        limiter=get_rate_limiter(manager),
+    )
+
+
+PublicDiaryServiceDep = Annotated[
+    PublicDiaryService, Depends(get_public_diary_service)
+]
 
 
 async def get_current_user(

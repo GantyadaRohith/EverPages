@@ -5,6 +5,7 @@ from __future__ import annotations
 from typing import Any
 
 from app.core.exceptions import NotFoundError, PermissionDeniedError
+from app.core.security import hash_password
 from app.models.documents import Diary, User
 from app.models.enums import DiaryStatus, Privacy
 from app.repositories.contributions import ContributionRepository
@@ -48,6 +49,9 @@ class DiaryService:
             cover_theme=payload.cover_theme,
             privacy=payload.privacy,
             status=DiaryStatus.ACTIVE,
+            allow_anonymous=payload.allow_anonymous,
+            show_entries_publicly=payload.show_entries_publicly,
+            moderation_enabled=payload.moderation_enabled,
         )
         return await self._diaries.insert(diary)
 
@@ -97,6 +101,15 @@ class DiaryService:
             raise NotFoundError("Diary not found.")
 
         changes = payload.model_dump(exclude_unset=True, exclude_none=True)
+        # The password is write-only; only its Argon2id hash is stored.
+        if "password" in changes:
+            password = changes.pop("password")
+            if password:
+                changes["password_hash"] = hash_password(password)
+                changes["requires_password"] = True
+            else:
+                changes["password_hash"] = None
+                changes["requires_password"] = False
         if not changes:
             return diary
         updated = await self._diaries.update_by_id(diary.id, changes)

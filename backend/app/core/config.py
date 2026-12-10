@@ -61,6 +61,27 @@ class Settings(BaseSettings):
     argon2_memory_cost: int = 65536
     argon2_parallelism: int = 4
 
+    # -- Public guest flow ------------------------------------------------
+    public_access_token_ttl_hours: int = 2
+    trusted_proxy_hops: int = 0
+    rate_limit_contribution_ip_10m: int = 5
+    rate_limit_contribution_ip_day: int = 20
+    rate_limit_contribution_diary_day: int = 200
+    rate_limit_unlock_failures: int = 5
+    rate_limit_login_failures: int = 5
+    rate_limit_register_per_hour: int = 10
+    rate_limit_password_reset_per_hour: int = 5
+    contribution_meta_retention_days: int = 90
+    max_public_body_bytes: int = 64 * 1024
+    turnstile_secret_key: str | None = None
+
+    # -- Operations -------------------------------------------------------
+    # Shared secret for POST /api/v1/internal/run-scheduler.
+    scheduler_token: str | None = None
+    # Reserved for AES-GCM at rest. Capsule and letter text is access
+    # controlled, not encrypted, until this is implemented (see SECURITY.md).
+    content_encryption_key: str | None = None
+
     # -- Email (optional; letters stay scheduled without it) --------------
     smtp_host: str | None = None
     smtp_port: int = 587

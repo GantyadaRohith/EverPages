@@ -22,6 +22,16 @@ class ContributionStatus(StrEnum):
     REMOVED = "removed"
 
 
+class Relationship(StrEnum):
+    FRIEND = "friend"
+    BEST_FRIEND = "best_friend"
+    CLASSMATE = "classmate"
+    FAMILY = "family"
+    COLLEAGUE = "colleague"
+    SOMEONE_SPECIAL = "someone_special"
+    OTHER = "other"
+
+
 class EntryType(StrEnum):
     NOTE = "note"
     MEMORY = "memory"

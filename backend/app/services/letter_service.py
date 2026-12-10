@@ -2,7 +2,8 @@
 
 from __future__ import annotations
 
-from app.core.exceptions import NotFoundError, ValidationError
+from app.core.config import settings
+from app.core.exceptions import NotFoundError, PermissionDeniedError, ValidationError
 from app.models.documents import FutureLetter, User
 from app.models.enums import LetterStatus
 from app.repositories.diaries import DiaryRepository
@@ -20,6 +21,12 @@ class LetterService:
     async def create(
         self, author: User, payload: LetterCreate
     ) -> FutureLetter:
+        # Deliverable mail needs a verified sender address. Development and
+        # tests keep working without an SMTP provider.
+        if settings.is_production and not author.is_verified:
+            raise PermissionDeniedError(
+                "Verify your email address before you schedule a letter."
+            )
         diary_id = None
         if payload.diary_id:
             diary = await self._diaries.find_by_id(payload.diary_id)

@@ -26,6 +26,11 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     if settings.is_production and settings.secret_key.startswith("dev-only"):
         raise RuntimeError("SECRET_KEY must be set in production.")
+    if settings.is_production and not settings.email_configured:
+        logger.warning(
+            "SMTP is not configured in production; verification and reset links "
+            "cannot be delivered and due letters stay scheduled"
+        )
 
     manager = DatabaseManager(settings)
     app.state.db_manager = manager
@@ -73,7 +78,12 @@ def create_app() -> FastAPI:
         allow_origins=settings.cors_origins_list,
         allow_credentials=True,
         allow_methods=["GET", "POST", "PATCH", "PUT", "DELETE", "OPTIONS"],
-        allow_headers=["Content-Type", "Authorization", "X-Request-ID"],
+        allow_headers=[
+            "Content-Type",
+            "Authorization",
+            "X-Request-ID",
+            "X-Scheduler-Token",
+        ],
         expose_headers=["X-Request-ID"],
         max_age=600,
     )

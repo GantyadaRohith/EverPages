@@ -24,6 +24,8 @@ def test_every_required_collection_is_described():
         "reports",
         "sessions",
         "verification_tokens",
+        "rate_limits",
+        "contribution_meta",
     }
     assert {str(name) for name in CollectionName} == expected
     assert {str(name) for name in COLLECTION_SPECS} == expected
@@ -37,7 +39,13 @@ def test_ttl_indexes_exist_for_tokens_and_sessions():
         for index in definition.indexes
         if index.expire_after_seconds is not None
     }
-    assert {"sessions", "verification_tokens", "notifications"} <= ttl_collections
+    assert {
+        "sessions",
+        "verification_tokens",
+        "notifications",
+        "rate_limits",
+        "contribution_meta",
+    } <= ttl_collections
 
 
 async def test_indexes_are_created_in_mongodb(clean_test_db, db_manager):
@@ -77,6 +85,8 @@ async def test_contributions_are_referenced_not_embedded():
     fields = Contribution.model_fields
     assert "diary_id" in fields
     assert "author_id" in fields
+    assert "author_name" in fields
+    assert "is_approved" in fields
     assert "contributions" not in Diary.model_fields
     assert fields["media_ids"].annotation is not None
 

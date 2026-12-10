@@ -17,6 +17,7 @@ from pymongo import ASCENDING as ASC
 from pymongo import DESCENDING as DESC
 from pymongo.asynchronous.database import AsyncDatabase
 
+from app.core.config import settings
 from app.database.collections import CollectionName
 
 logger = logging.getLogger(__name__)
@@ -86,10 +87,17 @@ INDEX_DEFINITIONS: list[CollectionIndexes] = [
             IndexSpec([("author_id", ASC), ("created_at", DESC)], "contributions_author_created"),
             IndexSpec([("diary_id", ASC), ("status", ASC), ("created_at", DESC)],
                       "contributions_diary_status_created"),
-            IndexSpec([("diary_id", ASC), ("author_id", ASC)], "uniq_contributions_diary_author",
-                      unique=True,
-                      partial_filter={"author_id": {"$type": "objectId"}},
-                      description="A signed-in friend writes at most one entry per diary."),
+            IndexSpec([("diary_id", ASC), ("is_approved", ASC), ("created_at", DESC)],
+                      "contributions_diary_approved_created",
+                      description="Owner moderation and public approved listing."),
+            IndexSpec([("diary_id", ASC), ("is_favourite", ASC), ("created_at", DESC)],
+                      "contributions_diary_favourite_created"),
+            IndexSpec([("diary_id", ASC), ("is_archived", ASC), ("created_at", DESC)],
+                      "contributions_diary_archived_created"),
+            IndexSpec([("diary_id", ASC), ("is_read", ASC), ("created_at", DESC)],
+                      "contributions_diary_read_created"),
+            IndexSpec([("diary_id", ASC), ("unlock_at", ASC)], "contributions_diary_unlock",
+                      description="Sealed entries become public after this date."),
         ],
     ),
     CollectionIndexes(
@@ -163,6 +171,27 @@ INDEX_DEFINITIONS: list[CollectionIndexes] = [
             IndexSpec([("expires_at", ASC)], "tokens_ttl",
                       expire_after_seconds=0,
                       description="Expired verification/reset tokens are removed."),
+        ],
+    ),
+    CollectionIndexes(
+        collection=CollectionName.RATE_LIMITS,
+        indexes=[
+            IndexSpec([("key", ASC)], "uniq_rate_limits_key", unique=True),
+            IndexSpec([("expires_at", ASC)], "rate_limits_ttl",
+                      expire_after_seconds=0,
+                      description="Fixed-window counters disappear after their window."),
+        ],
+    ),
+    CollectionIndexes(
+        collection=CollectionName.CONTRIBUTION_META,
+        indexes=[
+            IndexSpec([("contribution_id", ASC)], "uniq_contribution_meta_entry", unique=True),
+            IndexSpec([("ip_hmac", ASC), ("content_hash", ASC), ("created_at", DESC)],
+                      "contribution_meta_duplicate_scan"),
+            IndexSpec([("created_at", ASC)], "contribution_meta_ttl",
+                      expire_after_seconds=settings.contribution_meta_retention_days
+                      * _SECONDS_PER_DAY,
+                      description="Abuse metadata is kept for a limited time, then removed."),
         ],
     ),
 ]

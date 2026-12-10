@@ -19,6 +19,8 @@ class CollectionName(StrEnum):
     REPORTS = "reports"
     SESSIONS = "sessions"
     VERIFICATION_TOKENS = "verification_tokens"
+    RATE_LIMITS = "rate_limits"
+    CONTRIBUTION_META = "contribution_meta"
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,6 +62,11 @@ COLLECTION_SPECS: dict[CollectionName, CollectionSpec] = {
             "cover_theme": "design theme key",
             "privacy": "private | unlisted | public",
             "status": "draft | active | archived",
+            "allow_anonymous": "accept entries without a name",
+            "requires_password": "guest access needs the diary password",
+            "password_hash": "optional Argon2id hash of the guest password",
+            "show_entries_publicly": "visitors may read approved entries",
+            "moderation_enabled": "new guest entries wait for owner approval",
             "contribution_count": "denormalised counter (source of truth is contributions)",
             "created_at": "UTC timestamp",
             "updated_at": "UTC timestamp",
@@ -70,8 +77,17 @@ COLLECTION_SPECS: dict[CollectionName, CollectionSpec] = {
         purpose="One diary entry written by a friend. Unbounded, referenced (never embedded).",
         fields={
             "diary_id": "ObjectId -> diaries._id",
-            "author_id": "ObjectId -> users._id (nullable for anonymous)",
-            "author_name": "display name used in the entry",
+            "author_id": "legacy ObjectId -> users._id (unused for guests)",
+            "author_name": "display name, null for anonymous entries",
+            "relationship": "friend | best_friend | classmate | family | colleague | someone_special | other",
+            "signature": "optional short sign-off, null for anonymous entries",
+            "associated_memory_date": "optional date the memory happened",
+            "displayed_anonymously": "true when no name or signature is stored",
+            "unlock_at": "sealed until this UTC timestamp (null when open)",
+            "is_favourite": "owner flag",
+            "is_read": "owner flag",
+            "is_archived": "owner flag",
+            "is_approved": "false while waiting for moderation",
             "entry_type": "note | memory | compliment | wish",
             "title": "optional short heading",
             "content": "the memory text",
@@ -174,6 +190,28 @@ COLLECTION_SPECS: dict[CollectionName, CollectionSpec] = {
             "created_at": "UTC timestamp",
             "expires_at": "UTC timestamp (TTL)",
             "used_at": "UTC timestamp or null",
+        },
+    ),
+    CollectionName.RATE_LIMITS: CollectionSpec(
+        name=CollectionName.RATE_LIMITS,
+        purpose="Fixed-window counters for abuse protection. Mongo-backed so limits survive restarts and work across instances.",
+        fields={
+            "key": "unique bucket key including the window start",
+            "window_start": "UTC start of the fixed window",
+            "count": "requests in this window",
+            "expires_at": "UTC timestamp (TTL)",
+        },
+    ),
+    CollectionName.CONTRIBUTION_META: CollectionSpec(
+        name=CollectionName.CONTRIBUTION_META,
+        purpose="Separated abuse metadata for a guest entry. Never read by owner, public or export routes.",
+        fields={
+            "contribution_id": "ObjectId -> contributions._id",
+            "ip_hmac": "HMAC-SHA256 of the client IP",
+            "user_agent_hmac": "HMAC-SHA256 of the user agent",
+            "content_hash": "SHA-256 of the normalized text, for duplicate detection",
+            "created_at": "UTC timestamp (TTL)",
+            "expires_at": "UTC timestamp (TTL)",
         },
     ),
 }

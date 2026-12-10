@@ -6,7 +6,7 @@ import logging
 
 from fastapi import APIRouter, Request, Response, status
 
-from app.api.deps import AuthServiceDep, CurrentUserDep
+from app.api.deps import AuthServiceDep, CurrentUserDep, RateLimiterDep
 from app.core.config import settings
 from app.core.exceptions import AuthenticationError, ValidationError
 from app.models.documents import User
@@ -51,12 +51,18 @@ def _client_hints(request: Request) -> tuple[str | None, str | None]:
 
 
 def _log_token_in_development(raw_token: str, purpose: str) -> None:
-    """No mail provider is configured yet, so development prints the token."""
-    if not settings.is_production:
+    """Print the token only in development and test. Never in production."""
+    if settings.app_env in ("development", "test"):
         logger.warning(
             "development token issued (no email provider configured)",
             extra={"purpose": purpose, "token": raw_token},
         )
+
+
+def _request_ip(request: Request) -> str:
+    from app.utils.request import client_ip
+
+    return client_ip(request, settings.trusted_proxy_hops)
 
 
 async def _start_session(
@@ -83,7 +89,15 @@ async def register(
     request: Request,
     response: Response,
     auth: AuthServiceDep,
+    limiter: RateLimiterDep,
 ) -> AuthSessionResponse:
+    await limiter.consume(
+        "register:ip",
+        _request_ip(request),
+        limit=settings.rate_limit_register_per_hour,
+        window_seconds=3600,
+        message="Too many accounts from this connection. Please try later.",
+    )
     user = await auth.create_user(
         email=payload.email,
         username=payload.username,
@@ -107,8 +121,32 @@ async def login(
     request: Request,
     response: Response,
     auth: AuthServiceDep,
+    limiter: RateLimiterDep,
 ) -> AuthSessionResponse:
-    user = await auth.authenticate(payload.email, payload.password)
+    email = payload.email.strip().lower()
+    ip = _request_ip(request)
+    await limiter.ensure_below(
+        "login:ip",
+        ip,
+        limit=settings.rate_limit_login_failures,
+        window_seconds=900,
+        message="Too many sign-in attempts. Please wait a few minutes.",
+    )
+    await limiter.ensure_below(
+        "login:email",
+        email,
+        limit=settings.rate_limit_login_failures,
+        window_seconds=900,
+        message="Too many sign-in attempts. Please wait a few minutes.",
+    )
+    try:
+        user = await auth.authenticate(payload.email, payload.password)
+    except AuthenticationError:
+        await limiter.record_failure("login:ip", ip, window_seconds=900)
+        await limiter.record_failure("login:email", email, window_seconds=900)
+        raise
+    await limiter.reset("login:ip", ip, window_seconds=900)
+    await limiter.reset("login:email", email, window_seconds=900)
     await auth.record_login(user)
     return await _start_session(response, auth, user, request)
 
@@ -166,10 +204,28 @@ async def verify_email(
     summary="Request a password reset token",
 )
 async def request_password_reset(
-    payload: PasswordResetRequest, auth: AuthServiceDep
+    payload: PasswordResetRequest,
+    request: Request,
+    auth: AuthServiceDep,
+    limiter: RateLimiterDep,
 ) -> MessageResponse:
     # Always the same answer, so callers cannot probe which emails exist.
     message = "If that email has an account, a reset link is on its way."
+    email = payload.email.strip().lower()
+    await limiter.consume(
+        "reset:ip",
+        _request_ip(request),
+        limit=settings.rate_limit_password_reset_per_hour,
+        window_seconds=3600,
+        message="Too many reset requests. Please try later.",
+    )
+    await limiter.consume(
+        "reset:email",
+        email,
+        limit=settings.rate_limit_password_reset_per_hour,
+        window_seconds=3600,
+        message="Too many reset requests. Please try later.",
+    )
     user = await auth.find_user_by_email(payload.email)
     if user is not None and user.is_active:
         raw_token = await auth.issue_verification_token(

@@ -20,6 +20,7 @@ from app.models.enums import (
     MediaType,
     NotificationType,
     Privacy,
+    Relationship,
     ReportStatus,
     ReportTarget,
     TokenPurpose,
@@ -60,18 +61,63 @@ class Diary(TimestampedDocument):
     cover_theme: str = "parchment"
     privacy: Privacy = Privacy.PRIVATE
     status: DiaryStatus = DiaryStatus.DRAFT
+    allow_anonymous: bool = True
+    requires_password: bool = False
+    # Argon2id hash. Never part of a response model.
+    password_hash: str | None = None
+    show_entries_publicly: bool = False
+    moderation_enabled: bool = False
     contribution_count: int = 0
 
 
 class Contribution(TimestampedDocument):
     diary_id: PyObjectId
+    # Legacy link for entries written before the guest flow. Guests never set it.
     author_id: PyObjectId | None = None
-    author_name: str = Field(min_length=1, max_length=60)
+    # Null for anonymous entries: the name is not stored at all.
+    author_name: str | None = Field(default=None, max_length=80)
+    relationship: Relationship = Relationship.OTHER
+    signature: str | None = Field(default=None, max_length=80)
+    associated_memory_date: datetime | None = None
+    displayed_anonymously: bool = False
+    unlock_at: datetime | None = None
+    is_favourite: bool = False
+    is_read: bool = False
+    is_archived: bool = False
+    is_approved: bool = True
     entry_type: EntryType = EntryType.MEMORY
     title: str | None = Field(default=None, max_length=120)
     content: str = Field(min_length=1, max_length=10_000)
     media_ids: list[PyObjectId] = Field(default_factory=list, max_length=MAX_MEDIA_PER_CONTRIBUTION)
     status: ContributionStatus = ContributionStatus.PUBLISHED
+
+    def model_post_init(self, __context: Any) -> None:
+        if self.unlock_at is not None:
+            self.unlock_at = ensure_utc(self.unlock_at)
+        if self.associated_memory_date is not None:
+            self.associated_memory_date = ensure_utc(self.associated_memory_date)
+
+
+class ContributionMeta(TimestampedDocument):
+    """Separated abuse metadata. Never exposed through any API response."""
+
+    contribution_id: PyObjectId
+    ip_hmac: str
+    user_agent_hmac: str
+    content_hash: str
+
+
+class RateLimitRecord(TimestampedDocument):
+    """One fixed-window counter bucket."""
+
+    key: str
+    window_start: datetime
+    count: int = 0
+    expires_at: datetime
+
+    def model_post_init(self, __context: Any) -> None:
+        self.window_start = ensure_utc(self.window_start)
+        self.expires_at = ensure_utc(self.expires_at)
 
 
 class MediaAsset(TimestampedDocument):
