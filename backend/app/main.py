@@ -17,7 +17,8 @@ from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.database.indexes import init_indexes
 from app.database.manager import DatabaseManager
-
+import os  # add to the imports at the top of main.py if it isn't there
+from app.services.heartbeat import Heartbeat # add to the imports at the top
 
 @asynccontextmanager
 async def lifespan(app: FastAPI) -> AsyncIterator[None]:
@@ -52,6 +53,17 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
             await manager.disconnect()
             raise
 
+    # Optional keep-alive: small DB write + self ping (see HEARTBEAT_* variables).
+    heartbeat: Heartbeat | None = None
+    if os.getenv("HEARTBEAT_ENABLED", "false").strip().lower() == "true":
+        heartbeat = Heartbeat(
+            get_db=lambda: manager.database,
+            interval_seconds=int(os.getenv("HEARTBEAT_INTERVAL_SECONDS", "600")),
+            self_url=os.getenv("RENDER_EXTERNAL_URL"),
+        )
+        heartbeat.start()
+        logger.info("heartbeat enabled")
+
     logger.info(
         "EverPages API ready",
         extra={"environment": settings.app_env, "version": settings.app_version},
@@ -59,6 +71,8 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     try:
         yield
     finally:
+        if heartbeat is not None:
+            await heartbeat.stop()
         await manager.disconnect()
         logger.info("EverPages API stopped")
 
