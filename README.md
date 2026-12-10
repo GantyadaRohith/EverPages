@@ -131,6 +131,9 @@ Atlas URLs need DNS SRV lookups. `dnspython` is listed in `requirements.txt`.
 | `MONGODB_DB_NAME` | database name | everpages |
 | `MONGODB_CREATE_INDEXES` | create indexes at startup | true |
 | `MONGODB_REQUIRED` | abort startup when DB is down | false |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | letter delivery (optional) | unset |
+| `EMAIL_FROM` | sender address for letters | local placeholder |
+| `SCHEDULER_INTERVAL_SECONDS` | loop interval for the scheduler | 300 |
 | `VITE_API_BASE_URL` | API base URL for the client | http://127.0.0.1:8000/api/v1 |
 
 ## Authentication API
@@ -186,8 +189,15 @@ leave one of their own.
 | POST | `/api/v1/letters/{id}/cancel` | Cancel a scheduled letter |
 
 Capsule content is stored but never returned before `unlock_at`. Future letters
-are stored and listable; email delivery is not connected yet, so the status
-stays `scheduled`. The API rejects past unlock and delivery dates.
+are stored and listable; email delivery needs SMTP settings, so without them
+the status stays `scheduled`. The API rejects past unlock and delivery dates.
+
+Client pages: `/capsules` and `/letters`. A scheduled job sends due letters and
+unlocks due capsules (and writes a notification):
+
+```bash
+backend/.venv/Scripts/python scripts/run_scheduler.py --once
+```
 
 ## Tests
 

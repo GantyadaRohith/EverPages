@@ -1,4 +1,4 @@
-# Render blueprint for the EverPages API.
+# Render blueprint for the EverPages API and scheduler.
 # Use "New > Blueprint" in Render and point it at this repository.
 services:
   - type: web
@@ -31,4 +31,36 @@ services:
       - key: MONGODB_DB_NAME
         value: everpages
       - key: CORS_ORIGINS
+        sync: false
+
+  - type: cron
+    name: everpages-scheduler
+    runtime: python
+    plan: starter
+    schedule: "*/15 * * * *"
+    rootDir: .
+    buildCommand: pip install --upgrade pip && pip install -r backend/requirements.txt
+    startCommand: python scripts/run_scheduler.py --once
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: APP_ENV
+        value: production
+      - key: MONGODB_REQUIRED
+        value: "true"
+      - key: SECRET_KEY
+        sync: false
+      - key: MONGODB_URI
+        sync: false
+      - key: MONGODB_DB_NAME
+        value: everpages
+      - key: EMAIL_FROM
+        sync: false
+      - key: SMTP_HOST
+        sync: false
+      - key: SMTP_PORT
+        sync: false
+      - key: SMTP_USERNAME
+        sync: false
+      - key: SMTP_PASSWORD
         sync: false

@@ -4,8 +4,10 @@ import { ProtectedRoute } from "@/components/auth/protected-route"
 import { RootLayout } from "@/components/layout/root-layout"
 import { AuthProvider } from "@/context/auth-context"
 import { AccountPage } from "@/pages/account-page"
+import { CapsulesPage } from "@/pages/capsules-page"
 import { ConnectivityPage } from "@/pages/connectivity-page"
 import { HomePage } from "@/pages/home-page"
+import { LettersPage } from "@/pages/letters-page"
 import { LoginPage } from "@/pages/login-page"
 import { NotFoundPage } from "@/pages/not-found-page"
 import { RegisterPage } from "@/pages/register-page"
@@ -27,6 +29,22 @@ const router = createBrowserRouter([
         element: (
           <ProtectedRoute>
             <AccountPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "capsules",
+        element: (
+          <ProtectedRoute>
+            <CapsulesPage />
+          </ProtectedRoute>
+        ),
+      },
+      {
+        path: "letters",
+        element: (
+          <ProtectedRoute>
+            <LettersPage />
           </ProtectedRoute>
         ),
       },

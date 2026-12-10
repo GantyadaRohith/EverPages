@@ -61,6 +61,18 @@ class Settings(BaseSettings):
     argon2_memory_cost: int = 65536
     argon2_parallelism: int = 4
 
+    # -- Email (optional; letters stay scheduled without it) --------------
+    smtp_host: str | None = None
+    smtp_port: int = 587
+    smtp_username: str | None = None
+    smtp_password: str | None = None
+    smtp_use_tls: bool = True
+    email_from: str = "EverPages <no-reply@everpages.local>"
+
+    # -- Scheduled work ---------------------------------------------------
+    scheduler_interval_seconds: int = 300
+    scheduler_batch_size: int = 50
+
     # -- MongoDB ----------------------------------------------------------
     mongodb_uri: str = "mongodb://127.0.0.1:27017"
     mongodb_db_name: str = "everpages"
@@ -104,6 +116,10 @@ class Settings(BaseSettings):
     @property
     def is_testing(self) -> bool:
         return self.app_env == "test"
+
+    @property
+    def email_configured(self) -> bool:
+        return bool(self.smtp_host and self.email_from)
 
 
 @lru_cache(maxsize=1)

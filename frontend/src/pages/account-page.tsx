@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
+import { Link } from "react-router-dom"
 import { motion } from "framer-motion"
-import { BookOpen, Loader2, Lock, Plus, Unlock } from "lucide-react"
+import { BookOpen, Hourglass, Loader2, Lock, Mail, Plus, Unlock } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -108,7 +109,22 @@ export function AccountPage() {
         </p>
       </motion.header>
 
-      <div className="mt-10 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button asChild variant="outline" size="sm">
+          <Link to="/capsules">
+            <Hourglass className="size-3.5" aria-hidden="true" />
+            Time capsules
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/letters">
+            <Mail className="size-3.5" aria-hidden="true" />
+            Future letters
+          </Link>
+        </Button>
+      </div>
+
+      <div className="mt-8 grid gap-6 lg:grid-cols-[1.4fr_1fr]">
         <section aria-labelledby="diaries-heading">
           <h2 id="diaries-heading" className="flex items-center gap-2 font-serif text-2xl font-light">
             <BookOpen className="size-4 text-rose-dark" aria-hidden="true" />

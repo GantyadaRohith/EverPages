@@ -127,6 +127,36 @@ and without `SESSION_COOKIE_SECURE=true`.
 
 ---
 
+## 4b. Scheduled work (letters and capsule unlocks)
+
+Letters are delivered and capsules unlock by a small job:
+`scripts/run_scheduler.py --once`. The job is safe to run often; it only
+touches due records.
+
+- **Render Blueprint**: `render.yaml` already defines a cron service named
+  `everpages-scheduler` that runs every 15 minutes.
+- **Manual**: Render dashboard → **New → Cron Job**, same repository, command
+  `python scripts/run_scheduler.py --once`, schedule `*/15 * * * *`.
+- **Local**: `backend/.venv/Scripts/python scripts/run_scheduler.py --once`.
+
+Without SMTP settings, due letters stay `scheduled` and nothing is sent. When
+SMTP is configured, the job sends the letter and marks it `delivered`, or
+marks it `failed` with the error in `last_error`.
+
+Add these variables to the API service **and** the cron service:
+
+| Key | Value |
+| --- | --- |
+| `SMTP_HOST` | e.g. `smtp.resend.com` or `smtp.gmail.com` |
+| `SMTP_PORT` | `587` |
+| `SMTP_USERNAME` | provider username |
+| `SMTP_PASSWORD` | provider password or API key |
+| `SMTP_USE_TLS` | `true` |
+| `EMAIL_FROM` | `EverPages <no-reply@your-domain.com>` |
+
+Use a provider that allows SMTP. Resend, Brevo, Mailgun and Postmark all do.
+Verify the sender domain first, or mail will go to spam.
+
 ## 5. Connect the two
 
 1. Copy the real Vercel URL, for example `https://everpages.vercel.app`.
@@ -188,7 +218,8 @@ combination.
 | Render build fails on `pymongo` | Old Python or pip | Set `PYTHON_VERSION=3.13.5` and upgrade pip in the build command |
 | First request very slow | Free instance was asleep | Expected; upgrade the plan or ping `/api/v1/health` |
 | `/connection` 404 after refresh | SPA rewrite missing | Keep `frontend/vercel.json` and the `frontend` root directory |
-| Verification email never arrives | No mail provider yet | In non-production the API logs the token; add email in Milestone 3 |
+| Verification email never arrives | No SMTP settings | Set `SMTP_HOST` and friends; in development the API logs the token |
+| Letters stay `scheduled` forever | Cron job not running, or no SMTP | Run `scripts/run_scheduler.py --once`; check the cron logs and SMTP values |
 
 ---
 

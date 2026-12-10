@@ -106,6 +106,18 @@ src/
 The API client is the single place that knows the base URL, JSON handling,
 cookie credentials, timeouts and error envelopes.
 
+## Scheduled work
+
+`scripts/run_scheduler.py` builds a `DeliveryService` and runs one pass (or a
+loop). A pass does two things:
+
+1. Sends scheduled letters whose `deliver_at` has passed. Without SMTP the
+   letter stays `scheduled`; a failed send sets `failed` and `last_error`.
+2. Unlocks capsules whose `unlock_at` has passed, once, and writes a
+   notification for the owner.
+
+The job is idempotent and uses atomic updates, so overlapping runs are safe.
+
 ## Design system
 
 - Backgrounds: warm ivory `#FBF7F0`, parchment `#F3EAD8`, beige `#DCCDB4`.

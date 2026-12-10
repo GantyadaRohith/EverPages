@@ -8,7 +8,7 @@ export function Footer() {
           Written slowly. Kept for always.
         </p>
         <p>
-          {config.appName} · Milestone 3 · {new Date().getFullYear()}
+          {config.appName} · {new Date().getFullYear()}
         </p>
       </div>
     </footer>

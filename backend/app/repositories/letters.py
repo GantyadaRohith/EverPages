@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from datetime import datetime
 from typing import Any
 
 from bson import ObjectId
@@ -9,6 +10,7 @@ from pymongo.asynchronous.collection import AsyncCollection
 
 from app.database.collections import CollectionName
 from app.models.documents import FutureLetter
+from app.models.enums import LetterStatus
 from app.repositories.base import BaseRepository
 
 
@@ -31,3 +33,11 @@ class LetterRepository(BaseRepository[FutureLetter]):
 
     async def count_by_author(self, author_id: ObjectId) -> int:
         return await self.count({"author_id": author_id})
+
+    async def find_due(self, now: datetime, *, limit: int = 50) -> list[FutureLetter]:
+        """Scheduled letters whose delivery time has passed."""
+        return await self.find_many(
+            {"status": LetterStatus.SCHEDULED, "deliver_at": {"$lte": now}},
+            limit=limit,
+            sort=[("deliver_at", 1)],
+        )

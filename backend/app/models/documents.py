@@ -108,6 +108,8 @@ class FutureLetter(TimestampedDocument):
     body: str = Field(min_length=1, max_length=20_000)
     deliver_at: datetime
     status: LetterStatus = LetterStatus.SCHEDULED
+    delivered_at: datetime | None = None
+    last_error: str | None = None
 
     def model_post_init(self, __context: Any) -> None:
         self.deliver_at = ensure_utc(self.deliver_at)
