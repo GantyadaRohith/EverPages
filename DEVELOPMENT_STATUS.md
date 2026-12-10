@@ -97,12 +97,16 @@
 - [x] Owner can delete a diary from the dashboard
 - [x] Capsule delete and letter delete buttons
 - [x] SMTP sends verification and reset emails with `FRONTEND_BASE_URL` links
+- [x] Account email runs after the response, and reset lookup/token/send run in
+      that task so known and unknown addresses answer the same way
+- [x] 360 px phone check of notifications, forgot, reset and verify screens;
+      fixed the header overflow found there
 
 ## Test results
 
 | Suite | Command | Before | After |
 | --- | --- | --- | --- |
-| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 91 passed |
+| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 92 passed |
 | Frontend | `cd frontend && npm test` | 16 passed (5 files) | 28 passed (8 files) |
 | Frontend typecheck | `npx tsc -b` | clean | clean |
 | Frontend build | `npm run build` | success | success |

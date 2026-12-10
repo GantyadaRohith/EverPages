@@ -12,11 +12,13 @@ interface NavItem {
   to: string
   label: string
   end?: boolean
+  hideOnMobile?: boolean
 }
 
+// The logo opens Home on a phone, so the two text links stay on wider screens.
 const baseLinks: NavItem[] = [
-  { to: "/", label: "Home", end: true },
-  { to: "/connection", label: "Connection check" },
+  { to: "/", label: "Home", end: true, hideOnMobile: true },
+  { to: "/connection", label: "Connection check", hideOnMobile: true },
 ]
 
 export function Header() {
@@ -54,7 +56,7 @@ export function Header() {
 
   return (
     <header className="sticky top-0 z-40 border-b border-beige/60 bg-ivory/85 backdrop-blur-sm">
-      <div className="container flex h-16 items-center justify-between gap-4">
+      <div className="container flex h-16 items-center justify-between gap-2 sm:gap-4">
         <Logo />
         <nav aria-label="Main" className="flex items-center gap-1 sm:gap-2">
           {baseLinks.map((link) => (
@@ -65,6 +67,7 @@ export function Header() {
               className={({ isActive }) =>
                 cn(
                   "rounded-full px-3 py-1.5 text-sm transition-colors",
+                  link.hideOnMobile && "hidden sm:inline-flex",
                   isActive
                     ? "bg-parchment-200 text-brown-ink"
                     : "text-brown-muted hover:bg-parchment-200/60 hover:text-brown",
@@ -81,7 +84,7 @@ export function Header() {
               aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
               className={({ isActive }) =>
                 cn(
-                  "relative inline-flex items-center justify-center rounded-full p-2 transition-colors",
+                  "relative inline-flex items-center justify-center rounded-full p-1.5 transition-colors sm:p-2",
                   isActive
                     ? "bg-parchment-200 text-brown-ink"
                     : "text-brown-muted hover:bg-parchment-200/60 hover:text-brown",
@@ -102,14 +105,15 @@ export function Header() {
               to="/account"
               className={({ isActive }) =>
                 cn(
-                  "rounded-full px-3 py-1.5 text-sm transition-colors",
+                  "rounded-full px-2 py-1.5 text-sm transition-colors sm:px-3",
                   isActive
                     ? "bg-parchment-200 text-brown-ink"
                     : "text-brown-muted hover:bg-parchment-200/60 hover:text-brown",
                 )
               }
             >
-              My diaries
+              <span className="sm:hidden">Pages</span>
+              <span className="hidden sm:inline">My diaries</span>
             </NavLink>
           )}
 
@@ -124,7 +128,12 @@ export function Header() {
               <span className="hidden text-sm text-brown-muted sm:inline">
                 {user?.display_name}
               </span>
-              <Button size="sm" variant="ghost" onClick={() => void handleSignOut()}>
+              <Button
+                size="sm"
+                variant="ghost"
+                className="px-2 sm:px-3.5"
+                onClick={() => void handleSignOut()}
+              >
                 Sign out
               </Button>
             </div>
