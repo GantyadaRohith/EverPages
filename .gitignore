@@ -24,7 +24,8 @@ develop-eggs/
 downloads/
 eggs/
 .eggs/
-lib/
+/lib/
+/backend/lib/
 lib64/
 parts/
 sdist/
