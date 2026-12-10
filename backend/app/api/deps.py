@@ -13,8 +13,12 @@ from app.database.collections import CollectionName
 from app.database.manager import DatabaseManager
 from app.models.documents import User
 from app.repositories.auth import SessionRepository, VerificationTokenRepository
+from app.repositories.contributions import ContributionRepository
+from app.repositories.diaries import DiaryRepository
 from app.repositories.users import UserRepository
 from app.services.auth_service import AuthService
+from app.services.contribution_service import ContributionService
+from app.services.diary_service import DiaryService
 
 
 def get_database_manager(request: Request) -> DatabaseManager:
@@ -40,6 +44,30 @@ def get_auth_service(manager: DatabaseManagerDep) -> AuthService:
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_diary_service(manager: DatabaseManagerDep) -> DiaryService:
+    return DiaryService(
+        diaries=DiaryRepository(manager.collection(CollectionName.DIARIES)),
+        contributions=ContributionRepository(
+            manager.collection(CollectionName.CONTRIBUTIONS)
+        ),
+    )
+
+
+def get_contribution_service(manager: DatabaseManagerDep) -> ContributionService:
+    return ContributionService(
+        diaries=DiaryRepository(manager.collection(CollectionName.DIARIES)),
+        contributions=ContributionRepository(
+            manager.collection(CollectionName.CONTRIBUTIONS)
+        ),
+    )
+
+
+DiaryServiceDep = Annotated[DiaryService, Depends(get_diary_service)]
+ContributionServiceDep = Annotated[
+    ContributionService, Depends(get_contribution_service)
+]
 
 
 async def get_current_user(

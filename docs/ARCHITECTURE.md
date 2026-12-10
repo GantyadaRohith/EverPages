@@ -61,6 +61,21 @@ Every handled error uses one envelope:
 HTTP status codes. Unhandled exceptions return `internal_server_error` without
 leaking stack traces to the client.
 
+## Access rules
+
+| Resource | Rule |
+| --- | --- |
+| `GET /diaries`, own diary CRUD | Must own the diary |
+| `GET /diaries/public/{slug}` | Owner, or a shared (unlisted/public) active diary |
+| Create contribution | Shared diary, signed in, not the owner, one entry per diary |
+| List contributions | Owner sees all, friends see `published` only |
+| Edit contribution | Author only |
+| Hide/restore contribution | Diary owner only |
+| Delete contribution | Author or diary owner |
+
+Private or missing diaries return 404, so a stranger cannot probe for their
+existence. The owner is always allowed.
+
 ## Security decisions
 
 - Passwords: Argon2id via `argon2-cffi`, parameters from settings.

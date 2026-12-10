@@ -4,10 +4,10 @@ A digital slam book and memory preservation platform. People collect the words
 their friends wrote for them, seal memories in time capsules, and send letters
 to the future.
 
-This repository contains **Milestones 1 and 2**: the project foundation and
-authentication. There is no diary product yet. Everything that exists is real:
-async FastAPI, async MongoDB, Argon2id accounts, cookie sessions, indexes, a
-warm paper design system and a live connectivity check.
+This repository contains **Milestones 1 to 3**: foundation, authentication, and
+diaries with friend contributions. Everything that exists is real: async
+FastAPI, async MongoDB, Argon2id accounts, cookie sessions, indexes, a warm
+paper design system and working sign-in, sign-up and account pages.
 
 Deployment steps for Vercel, Render and Atlas are in
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -148,6 +148,28 @@ Session cookies are `HttpOnly` and only token hashes are stored in MongoDB.
 
 No email provider is connected yet. In non-production the API writes the raw
 verification or reset token to the log. Add a provider before public sign-up.
+
+## Diary API
+
+All diary routes need a session cookie.
+
+| Method | Path | Who |
+| --- | --- | --- |
+| POST | `/api/v1/diaries` | Any signed-in user creates a diary |
+| GET | `/api/v1/diaries` | Owner lists their diaries (paginated) |
+| GET | `/api/v1/diaries/{id}` | Owner only |
+| PATCH | `/api/v1/diaries/{id}` | Owner only |
+| DELETE | `/api/v1/diaries/{id}` | Owner only; also deletes its entries |
+| GET | `/api/v1/diaries/public/{slug}` | Shared (unlisted/public) diaries |
+| POST | `/api/v1/diaries/{id}/contributions` | Friends on a shared diary, one entry each |
+| GET | `/api/v1/diaries/{id}/contributions` | Owner sees all; friends see published only |
+| PATCH | `/api/v1/diaries/{id}/contributions/{entry}` | Entry author only |
+| PATCH | `.../{entry}/status` | Diary owner hides or restores an entry |
+| DELETE | `.../{entry}` | Entry author or diary owner |
+
+Private diaries are hidden with a 404, not a 403, so their existence is not
+revealed. Contributions are separate documents with ObjectId references; the
+diary keeps a denormalised `contribution_count` that is updated atomically.
 
 ## Tests
 

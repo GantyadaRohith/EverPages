@@ -1,9 +1,14 @@
 import { createBrowserRouter, RouterProvider } from "react-router-dom"
 
+import { ProtectedRoute } from "@/components/auth/protected-route"
 import { RootLayout } from "@/components/layout/root-layout"
+import { AuthProvider } from "@/context/auth-context"
+import { AccountPage } from "@/pages/account-page"
 import { ConnectivityPage } from "@/pages/connectivity-page"
 import { HomePage } from "@/pages/home-page"
+import { LoginPage } from "@/pages/login-page"
 import { NotFoundPage } from "@/pages/not-found-page"
+import { RegisterPage } from "@/pages/register-page"
 
 const router = createBrowserRouter([
   {
@@ -13,11 +18,25 @@ const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: "connection", element: <ConnectivityPage /> },
+      { path: "login", element: <LoginPage /> },
+      { path: "register", element: <RegisterPage /> },
+      {
+        path: "account",
+        element: (
+          <ProtectedRoute>
+            <AccountPage />
+          </ProtectedRoute>
+        ),
+      },
       { path: "*", element: <NotFoundPage /> },
     ],
   },
 ])
 
 export function App() {
-  return <RouterProvider router={router} />
+  return (
+    <AuthProvider>
+      <RouterProvider router={router} />
+    </AuthProvider>
+  )
 }
