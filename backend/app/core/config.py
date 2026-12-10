@@ -1,0 +1,115 @@
+"""Typed application settings loaded from environment variables / .env."""
+
+from __future__ import annotations
+
+from functools import lru_cache
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+BACKEND_DIR = Path(__file__).resolve().parents[2]
+PROJECT_ROOT = BACKEND_DIR.parent
+
+
+class Settings(BaseSettings):
+    """Central, validated configuration for the EverPages API.
+
+    Values are read from process environment first, then from
+    ``backend/.env`` and finally from the project root ``.env``.
+    """
+
+    model_config = SettingsConfigDict(
+        env_file=(BACKEND_DIR / ".env", PROJECT_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # -- Application ------------------------------------------------------
+    app_name: str = "EverPages API"
+    app_env: Literal["development", "staging", "production", "test"] = "development"
+    app_version: str = "0.1.0"
+    debug: bool = False
+    log_level: str = "INFO"
+
+    # -- API --------------------------------------------------------------
+    api_v1_prefix: str = "/api/v1"
+    api_title: str = "EverPages API"
+    api_description: str = (
+        "EverPages is a digital slam book and emotional memory preservation "
+        "platform. This API serves the EverPages web client."
+    )
+    # Comma-separated string; decoded by `cors_origins_list`.
+    cors_origins: str = "http://localhost:5173,http://127.0.0.1:5173"
+
+    # -- Security ---------------------------------------------------------
+    secret_key: str = Field(
+        default="dev-only-insecure-secret-change-me",
+        description="Signing secret. MUST be overridden in production.",
+    )
+    session_cookie_name: str = "everpages_session"
+    session_ttl_hours: int = 168
+    session_cookie_secure: bool = False
+    # "none" is required when the frontend and API are on different sites
+    # (for example Vercel + Render). Browsers only accept it with Secure.
+    session_cookie_samesite: Literal["lax", "strict", "none"] = "lax"
+    session_cookie_domain: str | None = None
+
+    argon2_time_cost: int = 3
+    argon2_memory_cost: int = 65536
+    argon2_parallelism: int = 4
+
+    # -- MongoDB ----------------------------------------------------------
+    mongodb_uri: str = "mongodb://127.0.0.1:27017"
+    mongodb_db_name: str = "everpages"
+    mongodb_server_selection_timeout_ms: int = 5000
+    mongodb_connect_timeout_ms: int = 10000
+    mongodb_max_pool_size: int = 50
+    mongodb_create_indexes: bool = True
+    # When false a failed startup connection is logged, not raised, so the
+    # health endpoints can still report the real state.
+    mongodb_required: bool = False
+
+    @field_validator("log_level")
+    @classmethod
+    def _normalise_log_level(cls, value: str) -> str:
+        level = value.upper()
+        allowed = {"DEBUG", "INFO", "WARNING", "ERROR", "CRITICAL"}
+        if level not in allowed:
+            raise ValueError(f"LOG_LEVEL must be one of {sorted(allowed)}")
+        return level
+
+    @model_validator(mode="after")
+    def _check_cookie_policy(self) -> "Settings":
+        """A SameSite=None cookie is only accepted by browsers over HTTPS."""
+        if self.session_cookie_samesite == "none" and not self.session_cookie_secure:
+            raise ValueError(
+                "SESSION_COOKIE_SAMESITE=none requires SESSION_COOKIE_SECURE=true."
+            )
+        if self.is_production and not self.session_cookie_secure:
+            raise ValueError("SESSION_COOKIE_SECURE must be true in production.")
+        return self
+
+    @property
+    def cors_origins_list(self) -> list[str]:
+        """Return the configured CORS origins as a clean list."""
+        return [origin.strip() for origin in self.cors_origins.split(",") if origin.strip()]
+
+    @property
+    def is_production(self) -> bool:
+        return self.app_env == "production"
+
+    @property
+    def is_testing(self) -> bool:
+        return self.app_env == "test"
+
+
+@lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    """Return a cached settings instance (import-safe singleton)."""
+    return Settings()
+
+
+settings = get_settings()

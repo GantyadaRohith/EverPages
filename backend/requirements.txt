@@ -1,0 +1,27 @@
+# EverPages backend dependencies (Python 3.11+)
+# No Motor, no SQL, no containers.
+
+# Web framework
+fastapi>=0.115.6,<1.0
+uvicorn[standard]>=0.32.1,<1.0
+
+# Settings and validation
+pydantic>=2.10.3,<3.0
+pydantic-settings>=2.6.1,<3.0
+email-validator>=2.2.0,<3.0
+python-dotenv>=1.0.1,<2.0
+
+# MongoDB — official PyMongo Async API (4.9+ provides AsyncMongoClient).
+pymongo>=4.9.2,<5.0
+# Needed for mongodb+srv:// (MongoDB Atlas) connection strings.
+dnspython>=2.6.1,<3.0
+
+# Password hashing (Argon2id)
+argon2-cffi>=23.1.0,<26.0
+
+# ---------------------------------------------------------------------------
+# Development / testing
+# ---------------------------------------------------------------------------
+pytest>=8.3.4,<9.0
+pytest-asyncio>=0.24.0,<1.0
+httpx>=0.28.1,<1.0

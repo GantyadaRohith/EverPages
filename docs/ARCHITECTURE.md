@@ -1,0 +1,99 @@
+# EverPages — Architecture
+
+## Overview
+
+```
+Browser (React + Vite)  ──HTTP/JSON, HTTP-only cookie──▶  FastAPI (async)
+                                                              │
+                                                    repositories (only DB layer)
+                                                              │
+                                                     PyMongo AsyncClient
+                                                              │
+                                                          MongoDB
+```
+
+No containers. No SQL. One Python process serves the API; Vite serves the client
+during development.
+
+## Backend layers
+
+| Layer | Path | Responsibility |
+| --- | --- | --- |
+| API | `app/api/v1/` | HTTP routes, status codes, response models |
+| Schemas | `app/schemas/` | Wire formats (Pydantic v2) |
+| Services | `app/services/` | Business rules, hashing, health checks |
+| Repositories | `app/repositories/` | The only code that runs MongoDB queries |
+| Models | `app/models/` | Storage documents and enums |
+| Database | `app/database/` | Client lifecycle, collection names, index specs |
+| Core | `app/core/` | Settings, logging, security, exception handlers |
+| Middleware | `app/middleware/` | Request IDs, access logs, security headers |
+| Utils | `app/utils/` | Small pure helpers |
+
+Dependencies point inward: API → services → repositories → database.
+
+## Startup and shutdown
+
+`app/main.py` uses an async context manager (`lifespan`):
+
+1. Configure structured logging.
+2. Create the `DatabaseManager` and store it on `app.state`.
+3. Connect with `AsyncMongoClient` and run `ping`.
+4. Create collections and indexes when `MONGODB_CREATE_INDEXES=true`.
+5. On failure, log the real error and keep serving so
+   `/api/v1/health/database` can report it. Set `MONGODB_REQUIRED=true` to
+   abort startup instead.
+6. On shutdown, close the client and release the pool.
+
+## Error format
+
+Every handled error uses one envelope:
+
+```json
+{
+  "success": false,
+  "error": { "code": "not_found", "message": "…", "details": null },
+  "request_id": "…"
+}
+```
+
+`AppError` subclasses (`NotFoundError`, `ConflictError`, `AuthenticationError`,
+`PermissionDeniedError`, `ValidationError`, `ServiceUnavailableError`) map to
+HTTP status codes. Unhandled exceptions return `internal_server_error` without
+leaking stack traces to the client.
+
+## Security decisions
+
+- Passwords: Argon2id via `argon2-cffi`, parameters from settings.
+- Sessions: server-side records. The cookie carries a random token; MongoDB
+  stores only its SHA-256 hash. A TTL index removes expired sessions.
+- Cookies: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`.
+- No credentials in code. All secrets come from environment variables.
+- CORS allow-list from `CORS_ORIGINS`, with credentials enabled for the
+  cookie-based session.
+
+## Frontend layers
+
+```
+src/
+  components/ui/      shadcn/ui primitives styled for EverPages
+  components/layout/  header, footer, root layout
+  components/shared/  brand mark and reusable pieces
+  hooks/              data hooks (useHealth)
+  lib/                api client, config, utilities
+  pages/              routed pages
+  services/           typed calls to the API
+  styles/             Tailwind entry and design tokens
+  types/              wire types
+```
+
+The API client is the single place that knows the base URL, JSON handling,
+cookie credentials, timeouts and error envelopes.
+
+## Design system
+
+- Backgrounds: warm ivory `#FBF7F0`, parchment `#F3EAD8`, beige `#DCCDB4`.
+- Accents: dusty rose `#C08C86`.
+- Text: deep brown `#3E2F27` / ink `#2A1F19`.
+- Type: Fraunces (serif headings), Karla (body).
+- Texture: layered radial gradients plus a fine horizontal paper grain.
+- Motion: Framer Motion, short fades and small rises only.

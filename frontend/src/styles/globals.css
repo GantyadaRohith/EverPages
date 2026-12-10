@@ -1,0 +1,100 @@
+@import url("https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..700;1,9..144,300..600&family=Karla:wght@300;400;500;600&display=swap");
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  :root {
+    /* HSL channels used by the shadcn/ui tokens */
+    --background: 40 44% 96%;        /* warm ivory */
+    --foreground: 22 24% 20%;        /* deep brown ink */
+    --card: 43 50% 98%;
+    --card-foreground: 22 24% 20%;
+    --popover: 43 50% 98%;
+    --popover-foreground: 22 24% 20%;
+    --primary: 6 28% 64%;            /* dusty rose */
+    --primary-foreground: 40 50% 98%;
+    --secondary: 38 38% 90%;
+    --secondary-foreground: 22 24% 24%;
+    --muted: 38 32% 92%;
+    --muted-foreground: 24 14% 40%;
+    --accent: 38 38% 88%;
+    --accent-foreground: 22 24% 20%;
+    --destructive: 0 45% 44%;
+    --destructive-foreground: 40 50% 98%;
+    --border: 34 26% 82%;
+    --input: 34 26% 82%;
+    --ring: 6 28% 64%;
+    --radius: 0.75rem;
+  }
+
+  * {
+    @apply border-border;
+  }
+
+  html {
+    -webkit-text-size-adjust: 100%;
+  }
+
+  body {
+    @apply bg-ivory text-brown font-sans antialiased;
+    background-image:
+      radial-gradient(circle at 12% 8%, rgba(192, 140, 134, 0.07), transparent 42%),
+      radial-gradient(circle at 88% 4%, rgba(220, 205, 180, 0.35), transparent 46%),
+      radial-gradient(circle at 50% 100%, rgba(243, 234, 216, 0.8), transparent 60%);
+    background-attachment: fixed;
+    min-height: 100vh;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    @apply font-serif text-brown-ink;
+    font-optical-sizing: auto;
+    letter-spacing: -0.01em;
+  }
+
+  ::selection {
+    background-color: rgba(192, 140, 134, 0.28);
+  }
+
+  :focus-visible {
+    @apply outline-none ring-2 ring-rose/60 ring-offset-2 ring-offset-ivory;
+  }
+}
+
+@layer components {
+  /* Subtle paper grain for cards and panels. */
+  .paper-texture {
+    background-color: hsl(var(--card));
+    background-image:
+      linear-gradient(0deg, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0.5)),
+      repeating-linear-gradient(
+        0deg,
+        rgba(140, 119, 103, 0.035) 0px,
+        rgba(140, 119, 103, 0.035) 1px,
+        transparent 1px,
+        transparent 4px
+      );
+  }
+
+  .paper-edge {
+    @apply border border-beige/70 shadow-paper;
+  }
+
+  .ink-underline {
+    background-image: linear-gradient(transparent 62%, rgba(192, 140, 134, 0.28) 62%);
+    background-repeat: no-repeat;
+    background-size: 100% 100%;
+  }
+
+  .eyebrow {
+    @apply text-[0.7rem] font-medium uppercase tracking-[0.22em] text-brown-soft;
+  }
+
+  .prose-lede {
+    @apply text-lg leading-relaxed text-brown-muted;
+  }
+}

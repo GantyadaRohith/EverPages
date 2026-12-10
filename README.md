@@ -1,0 +1,193 @@
+# EverPages
+
+A digital slam book and memory preservation platform. People collect the words
+their friends wrote for them, seal memories in time capsules, and send letters
+to the future.
+
+This repository contains **Milestones 1 and 2**: the project foundation and
+authentication. There is no diary product yet. Everything that exists is real:
+async FastAPI, async MongoDB, Argon2id accounts, cookie sessions, indexes, a
+warm paper design system and a live connectivity check.
+
+Deployment steps for Vercel, Render and Atlas are in
+[docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
+
+## Stack
+
+- React 18 + TypeScript + Vite, Tailwind CSS, shadcn/ui primitives, Framer Motion
+- FastAPI + Pydantic v2 + PyMongo Async (`AsyncMongoClient`) + MongoDB
+- Argon2id password hashing, HTTP-only cookie sessions
+- Pytest (backend), Vitest + Testing Library (frontend)
+
+No Docker. No SQL. No Motor.
+
+## Requirements
+
+- Python 3.11 or newer (tested on 3.13)
+- Node.js 20 or newer (tested on 22)
+- MongoDB 7+ local server **or** a MongoDB Atlas cluster
+
+## Quick start
+
+```bash
+git clone <repo-url> EverPages
+cd EverPages
+
+# 1. Environment files
+cp .env.example .env
+cp frontend/.env.example frontend/.env.local
+# Edit .env and set MONGODB_URI (see below)
+
+# 2. Backend
+python -m venv backend/.venv
+backend/.venv/Scripts/python -m pip install -r backend/requirements.txt   # Windows
+# source backend/.venv/bin/activate && pip install -r backend/requirements.txt  # macOS/Linux
+
+# 3. Frontend
+cd frontend && npm install && cd ..
+
+# 4. Run both servers (two terminals)
+backend/.venv/Scripts/python -m uvicorn app.main:app --reload --app-dir backend
+cd frontend && npm run dev
+```
+
+Windows shortcuts:
+
+```powershell
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/setup.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-backend.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File scripts/dev-frontend.ps1
+```
+
+With `make` available: `make setup`, `make dev-backend`, `make dev-frontend`.
+
+- API: http://127.0.0.1:8000
+- Swagger UI: http://127.0.0.1:8000/docs
+- Frontend: http://127.0.0.1:5173
+- Connection check: http://127.0.0.1:5173/connection
+
+## MongoDB
+
+### Local server (already installed on this machine)
+
+The MongoDB Windows service listens on `127.0.0.1:27017` with no auth, which is
+fine for local development.
+
+```env
+MONGODB_URI=mongodb://127.0.0.1:27017
+MONGODB_DB_NAME=everpages
+```
+
+Start the service if needed (PowerShell as administrator):
+
+```powershell
+Start-Service MongoDB
+```
+
+### MongoDB Atlas
+
+1. Create a free account at <https://www.mongodb.com/cloud/atlas/register>.
+2. Create an **M0 free** cluster. Pick the region nearest you.
+3. **Database Access** → *Add New Database User*. Use password
+   authentication. Save the password in a password manager. Give the user
+   `readWrite` on the `everpages` database.
+4. **Network Access** → *Add IP Address*. Add your current IP. For a dynamic
+   home IP, add `0.0.0.0/0` for development only and remove it later.
+5. **Database → Connect → Drivers**. Copy the `mongodb+srv://` string. Replace
+   `<password>` with the real password. Keep the database name in the path:
+
+   ```
+   mongodb+srv://everpages_user:PASSWORD@cluster0.xxxxx.mongodb.net/everpages?retryWrites=true&w=majority
+   ```
+
+6. Put it in `.env` as `MONGODB_URI`. Never commit it.
+7. Start the API. It creates the collections and indexes on first start.
+   Verify with:
+
+   ```bash
+   curl http://127.0.0.1:8000/api/v1/health/database
+   ```
+
+   A real connection returns `"connected": true` and a latency value. If the URI
+   is wrong you get HTTP 503 and the driver error. Nothing is faked.
+
+Atlas URLs need DNS SRV lookups. `dnspython` is listed in `requirements.txt`.
+
+## Environment variables
+
+| Variable | Purpose | Default |
+| --- | --- | --- |
+| `APP_ENV` | development / staging / production / test | development |
+| `DEBUG` | verbose behaviour flag | false |
+| `LOG_LEVEL` | log verbosity | INFO |
+| `CORS_ORIGINS` | comma-separated browser origins | localhost:5173 |
+| `SECRET_KEY` | signing secret (required in production) | insecure dev value |
+| `SESSION_COOKIE_NAME` | cookie name | everpages_session |
+| `SESSION_TTL_HOURS` | session lifetime | 168 |
+| `SESSION_COOKIE_SECURE` | HTTPS-only cookie | false |
+| `ARGON2_*` | hashing cost parameters | tuned defaults |
+| `MONGODB_URI` | connection string | mongodb://127.0.0.1:27017 |
+| `MONGODB_DB_NAME` | database name | everpages |
+| `MONGODB_CREATE_INDEXES` | create indexes at startup | true |
+| `MONGODB_REQUIRED` | abort startup when DB is down | false |
+| `VITE_API_BASE_URL` | API base URL for the client | http://127.0.0.1:8000/api/v1 |
+
+## Authentication API
+
+Session cookies are `HttpOnly` and only token hashes are stored in MongoDB.
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST | `/api/v1/auth/register` | Create an account, start a session |
+| POST | `/api/v1/auth/login` | Sign in, set the session cookie |
+| POST | `/api/v1/auth/logout` | Revoke the session, clear the cookie |
+| GET | `/api/v1/auth/me` | Return the signed-in user |
+| POST | `/api/v1/auth/verify-email` | Consume a verification token |
+| POST | `/api/v1/auth/password-reset/request` | Request a reset token |
+| POST | `/api/v1/auth/password-reset/confirm` | Set a new password, revoke sessions |
+
+No email provider is connected yet. In non-production the API writes the raw
+verification or reset token to the log. Add a provider before public sign-up.
+
+## Tests
+
+```bash
+# Backend (uses the everpages_test database; skips DB tests if MongoDB is down)
+backend/.venv/Scripts/python -m pytest backend
+
+# Frontend
+cd frontend && npm test
+```
+
+## Project layout
+
+```
+EverPages/
+├── backend/
+│   ├── app/
+│   │   ├── api/v1/            health routes and v1 router
+│   │   ├── core/              settings, logging, security, exceptions
+│   │   ├── database/          manager, collection specs, index specs
+│   │   ├── middleware/        request id, access log, headers
+│   │   ├── models/            storage documents and enums
+│   │   ├── repositories/      MongoDB queries
+│   │   ├── schemas/           API wire models
+│   │   ├── services/          business logic
+│   │   ├── utils/             helpers
+│   │   └── main.py            application factory and lifespan
+│   ├── tests/
+│   ├── pytest.ini
+│   └── requirements.txt
+├── frontend/                  React + Vite client
+├── scripts/                   setup and dev helpers, DB init
+├── docs/                      architecture, database and deployment notes
+├── .env.example
+├── Makefile
+├── DEVELOPMENT_STATUS.md
+└── README.md
+```
+
+## Status
+
+See [DEVELOPMENT_STATUS.md](DEVELOPMENT_STATUS.md) for the current milestone,
+test results and known issues.
