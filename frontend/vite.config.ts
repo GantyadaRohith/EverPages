@@ -14,6 +14,14 @@ export default defineConfig({
     host: "127.0.0.1",
     port: 5173,
     strictPort: true,
+    // Same-origin API during local development. Set
+    // VITE_API_BASE_URL=/api/v1 in frontend/.env.local to use it.
+    proxy: {
+      "/api": {
+        target: "http://127.0.0.1:8000",
+        changeOrigin: true,
+      },
+    },
   },
   preview: {
     host: "127.0.0.1",

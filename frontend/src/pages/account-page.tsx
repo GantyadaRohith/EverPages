@@ -28,14 +28,20 @@ function DiaryRow({ diary }: { diary: DiaryPublic }) {
           {privacyLabel[diary.privacy]} · started {formatDateTime(diary.created_at)}
         </p>
       </div>
-      <Badge variant={diary.privacy === "private" ? "default" : "rose"}>
-        {diary.privacy === "private" ? (
-          <Lock className="size-3" aria-hidden="true" />
-        ) : (
-          <Unlock className="size-3" aria-hidden="true" />
-        )}
-        {privacyLabel[diary.privacy]}
-      </Badge>
+      <div className="flex flex-wrap items-center gap-2">
+        <Badge variant={diary.privacy === "private" ? "default" : "rose"}>
+          {diary.privacy === "private" ? (
+            <Lock className="size-3" aria-hidden="true" />
+          ) : (
+            <Unlock className="size-3" aria-hidden="true" />
+          )}
+          {privacyLabel[diary.privacy]}
+        </Badge>
+        {diary.requires_password && <Badge variant="outline">Password</Badge>}
+        <Button asChild size="sm" variant="outline">
+          <Link to={`/account/diaries/${diary.id}`}>Manage entries</Link>
+        </Button>
+      </div>
     </li>
   )
 }

@@ -1,4 +1,4 @@
-import { NavLink, useNavigate } from "react-router-dom"
+import { NavLink, useLocation, useNavigate } from "react-router-dom"
 
 import { Logo } from "@/components/shared/logo"
 import { Button } from "@/components/ui/button"
@@ -19,6 +19,9 @@ const baseLinks: NavItem[] = [
 export function Header() {
   const { status, user, logout } = useAuth()
   const navigate = useNavigate()
+  const { pathname } = useLocation()
+  // A guest book never asks a visitor to sign in.
+  const onPublicBook = pathname.startsWith("/book/")
 
   async function handleSignOut() {
     // Leave the protected page before the status changes, so the route guard
@@ -83,7 +86,7 @@ export function Header() {
             </div>
           )}
 
-          {status === "anonymous" && (
+          {status === "anonymous" && !onPublicBook && (
             <Button asChild size="sm">
               <NavLink to="/login">Sign in</NavLink>
             </Button>
