@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 
-from fastapi import APIRouter, Request, Response, status
+from fastapi import APIRouter, BackgroundTasks, Request, Response, status
 
 from app.api.deps import (
     AccountMailerDep,
@@ -26,7 +26,9 @@ from app.schemas.auth import (
     UserPublic,
     VerifyEmailRequest,
 )
+from app.services.account_mailer import AccountMailer
 from app.services.auth_service import (
+    AuthService,
     clear_session_cookie_settings,
     session_cookie_settings,
 )
@@ -70,6 +72,37 @@ def _request_ip(request: Request) -> str:
     return client_ip(request, settings.trusted_proxy_hops)
 
 
+async def _deliver_verification(
+    mailer: AccountMailer, user: User, token: str
+) -> None:
+    """Send the welcome email after the response, never in the request path."""
+    try:
+        await mailer.send_verification(user, token)
+    except Exception:  # pragma: no cover - the mailer already logs failures
+        logger.exception("verification email task failed")
+
+
+async def _deliver_password_reset(
+    auth: AuthService, mailer: AccountMailer, email: str
+) -> None:
+    """Look up the account and send the link after the response.
+
+    The request path is the same for known and unknown emails, so response
+    time does not reveal whether an account exists.
+    """
+    try:
+        user = await auth.find_user_by_email(email)
+        if user is None or not user.is_active:
+            return
+        raw_token = await auth.issue_verification_token(
+            user, TokenPurpose.PASSWORD_RESET
+        )
+        await mailer.send_password_reset(user, raw_token)
+        _log_token_in_development(raw_token, "password_reset")
+    except Exception:
+        logger.exception("password reset email task failed")
+
+
 async def _start_session(
     response: Response, auth: AuthServiceDep, user: User, request: Request
 ) -> AuthSessionResponse:
@@ -93,6 +126,7 @@ async def register(
     payload: RegisterRequest,
     request: Request,
     response: Response,
+    background_tasks: BackgroundTasks,
     auth: AuthServiceDep,
     limiter: RateLimiterDep,
     mailer: AccountMailerDep,
@@ -113,8 +147,8 @@ async def register(
     raw_token = await auth.issue_verification_token(
         user, TokenPurpose.EMAIL_VERIFICATION
     )
-    await mailer.send_verification(user, raw_token)
     _log_token_in_development(raw_token, "email_verification")
+    background_tasks.add_task(_deliver_verification, mailer, user, raw_token)
     return await _start_session(response, auth, user, request)
 
 
@@ -213,6 +247,7 @@ async def verify_email(
 async def request_password_reset(
     payload: PasswordResetRequest,
     request: Request,
+    background_tasks: BackgroundTasks,
     auth: AuthServiceDep,
     limiter: RateLimiterDep,
     mailer: AccountMailerDep,
@@ -234,13 +269,8 @@ async def request_password_reset(
         window_seconds=3600,
         message="Too many reset requests. Please try later.",
     )
-    user = await auth.find_user_by_email(payload.email)
-    if user is not None and user.is_active:
-        raw_token = await auth.issue_verification_token(
-            user, TokenPurpose.PASSWORD_RESET
-        )
-        await mailer.send_password_reset(user, raw_token)
-        _log_token_in_development(raw_token, "password_reset")
+    # Account lookup, token creation and SMTP all happen after the response.
+    background_tasks.add_task(_deliver_password_reset, auth, mailer, email)
     return MessageResponse(message=message)
 
 

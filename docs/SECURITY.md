@@ -39,6 +39,11 @@
 - SMTP is the production path. When it is configured, the API sends the email
   verification and password reset links, and `FRONTEND_BASE_URL` decides which
   site those links open.
+- Account email work runs after the HTTP response in a background task. A slow
+  SMTP server does not delay registration or a reset request.
+- A reset request does the account lookup, token creation and send in that task.
+  A known and an unknown address get the same status, body and request work, so
+  the response does not show whether an account exists.
 - In production, a missing SMTP configuration logs a clear startup warning and
   no account email is sent. Verification and reset tokens are never written to
   logs in production, only in development and test.
