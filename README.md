@@ -4,10 +4,11 @@ A digital slam book and memory preservation platform. People collect the words
 their friends wrote for them, seal memories in time capsules, and send letters
 to the future.
 
-This repository contains **Milestones 1 to 3**: foundation, authentication, and
-diaries with friend contributions. Everything that exists is real: async
-FastAPI, async MongoDB, Argon2id accounts, cookie sessions, indexes, a warm
-paper design system and working sign-in, sign-up and account pages.
+This repository contains **Milestones 1 to 4**: foundation, authentication,
+diaries with friend contributions, and time capsules with future letters.
+Everything that exists is real: async FastAPI, async MongoDB, Argon2id accounts,
+cookie sessions, indexes, a warm paper design system, working sign-in and
+sign-up, a shared-diary page, and sealed capsules.
 
 Deployment steps for Vercel, Render and Atlas are in
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -170,6 +171,23 @@ All diary routes need a session cookie.
 Private diaries are hidden with a 404, not a 403, so their existence is not
 revealed. Contributions are separate documents with ObjectId references; the
 diary keeps a denormalised `contribution_count` that is updated atomically.
+
+Friends open a shared diary at `/d/{slug}` in the client, read the entries and
+leave one of their own.
+
+## Time capsules and future letters
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| POST/GET | `/api/v1/capsules` | Seal a note, or list your capsules |
+| GET/DELETE | `/api/v1/capsules/{id}` | Read after the unlock date, or delete |
+| POST/GET | `/api/v1/letters` | Schedule a letter, or list yours |
+| GET/DELETE | `/api/v1/letters/{id}` | Read or delete one of your letters |
+| POST | `/api/v1/letters/{id}/cancel` | Cancel a scheduled letter |
+
+Capsule content is stored but never returned before `unlock_at`. Future letters
+are stored and listable; email delivery is not connected yet, so the status
+stays `scheduled`. The API rejects past unlock and delivery dates.
 
 ## Tests
 

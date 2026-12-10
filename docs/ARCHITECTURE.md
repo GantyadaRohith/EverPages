@@ -72,6 +72,8 @@ leaking stack traces to the client.
 | Edit contribution | Author only |
 | Hide/restore contribution | Diary owner only |
 | Delete contribution | Author or diary owner |
+| Capsules | Own diary only; content hidden until `unlock_at` |
+| Letters | Author only; cancel/delete before delivery |
 
 Private or missing diaries return 404, so a stranger cannot probe for their
 existence. The owner is always allowed.

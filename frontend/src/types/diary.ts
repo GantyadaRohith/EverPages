@@ -34,3 +34,32 @@ export interface DiaryCreateInput {
   description?: string
   privacy?: Privacy
 }
+
+export type EntryType = "note" | "memory" | "compliment" | "wish"
+export type ContributionStatus = "pending" | "published" | "hidden" | "removed"
+
+export interface ContributionPublic {
+  id: string
+  diary_id: string
+  author_id: string | null
+  author_name: string
+  entry_type: EntryType
+  title: string | null
+  content: string
+  status: ContributionStatus
+  media_ids: string[]
+  created_at: string
+  updated_at: string
+}
+
+export interface ContributionListResponse {
+  data: ContributionPublic[]
+  meta: PaginationMeta
+}
+
+export interface ContributionCreateInput {
+  content: string
+  entry_type?: EntryType
+  title?: string
+  author_name?: string
+}

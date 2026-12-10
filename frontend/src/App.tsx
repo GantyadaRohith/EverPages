@@ -9,6 +9,7 @@ import { HomePage } from "@/pages/home-page"
 import { LoginPage } from "@/pages/login-page"
 import { NotFoundPage } from "@/pages/not-found-page"
 import { RegisterPage } from "@/pages/register-page"
+import { SharedDiaryPage } from "@/pages/shared-diary-page"
 
 const router = createBrowserRouter([
   {
@@ -20,6 +21,7 @@ const router = createBrowserRouter([
       { path: "connection", element: <ConnectivityPage /> },
       { path: "login", element: <LoginPage /> },
       { path: "register", element: <RegisterPage /> },
+      { path: "d/:slug", element: <SharedDiaryPage /> },
       {
         path: "account",
         element: (

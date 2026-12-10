@@ -91,6 +91,8 @@ class TimeCapsule(TimestampedDocument):
     owner_id: PyObjectId
     diary_id: PyObjectId
     title: str = Field(min_length=1, max_length=120)
+    # Sealed text: never returned before `unlock_at`.
+    content: str = Field(min_length=1, max_length=20_000)
     unlock_at: datetime
     is_unlocked: bool = False
 
