@@ -139,7 +139,8 @@ Atlas URLs need DNS SRV lookups. `dnspython` is listed in `requirements.txt`.
 | `MONGODB_DB_NAME` | database name | everpages |
 | `MONGODB_CREATE_INDEXES` | create indexes at startup | true |
 | `MONGODB_REQUIRED` | abort startup when DB is down | false |
-| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | letter delivery (optional) | unset |
+| `FRONTEND_BASE_URL` | public site used in email links | local Vite URL |
+| `SMTP_HOST`, `SMTP_PORT`, `SMTP_USERNAME`, `SMTP_PASSWORD`, `SMTP_USE_TLS` | account and letter email (optional) | unset |
 | `EMAIL_FROM` | sender address for letters | local placeholder |
 | `SCHEDULER_INTERVAL_SECONDS` | loop interval for the scheduler | 300 |
 | `VITE_API_BASE_URL` | API base URL for the client | http://127.0.0.1:8000/api/v1 |
@@ -158,8 +159,10 @@ Session cookies are `HttpOnly` and only token hashes are stored in MongoDB.
 | POST | `/api/v1/auth/password-reset/request` | Request a reset token |
 | POST | `/api/v1/auth/password-reset/confirm` | Set a new password, revoke sessions |
 
-No email provider is connected yet. In non-production the API writes the raw
-verification or reset token to the log. Add a provider before public sign-up.
+When SMTP is configured, the API sends the verification and reset links. Set
+`FRONTEND_BASE_URL` to the public web address so the links open the right site.
+In development and test the API also writes the raw token to the log. In
+production, a missing SMTP configuration logs a warning and sends nothing.
 
 ## Diary API
 
@@ -214,6 +217,11 @@ Password-protected books return 401 with only the title and
 | POST/GET | `/api/v1/letters` | Schedule a letter, or list yours |
 | GET/DELETE | `/api/v1/letters/{id}` | Read or delete one of your letters |
 | POST | `/api/v1/letters/{id}/cancel` | Cancel a scheduled letter |
+| GET | `/api/v1/notifications` | Your notifications with an unread count |
+| GET | `/api/v1/notifications/unread-count` | Unread badge count |
+| POST | `/api/v1/notifications/{id}/read` | Mark one notification read |
+| POST | `/api/v1/notifications/read-all` | Mark every notification read |
+| DELETE | `/api/v1/notifications/{id}` | Delete one notification |
 
 Capsule content is stored but never returned before `unlock_at`. Future letters
 are stored and listable; email delivery needs SMTP settings, so without them

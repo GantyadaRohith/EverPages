@@ -8,6 +8,7 @@ from bson import ObjectId
 from pymongo.asynchronous.collection import AsyncCollection
 
 from app.database.collections import CollectionName
+from app.models.base import utc_now
 from app.models.documents import Notification
 from app.repositories.base import BaseRepository
 
@@ -31,3 +32,10 @@ class NotificationRepository(BaseRepository[Notification]):
 
     async def count_unread(self, user_id: ObjectId) -> int:
         return await self.count({"user_id": user_id, "read_at": None})
+
+    async def mark_all_read(self, user_id: ObjectId) -> int:
+        result = await self._collection.update_many(
+            {"user_id": user_id, "read_at": None},
+            {"$set": {"read_at": utc_now(), "updated_at": utc_now()}},
+        )
+        return result.modified_count

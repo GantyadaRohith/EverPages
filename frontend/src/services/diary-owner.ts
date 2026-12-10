@@ -31,9 +31,14 @@ export function updateOwnDiary(
     show_entries_publicly: boolean
     moderation_enabled: boolean
     password: string
+    privacy: "private" | "unlisted" | "public"
   }>,
 ) {
   return apiClient.patch<DiaryPublic>(`/diaries/${diaryId}`, payload)
+}
+
+export function deleteOwnDiary(diaryId: string) {
+  return apiClient.delete<void>(`/diaries/${diaryId}`)
 }
 
 export function listOwnerContributions(diaryId: string, filters: OwnerFilters = {}) {

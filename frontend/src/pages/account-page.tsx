@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { motion } from "framer-motion"
-import { BookOpen, Hourglass, Loader2, Lock, Mail, Plus, Unlock } from "lucide-react"
+import { Bell, BookOpen, Hourglass, Loader2, Lock, Mail, Plus, Unlock } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
@@ -126,6 +126,12 @@ export function AccountPage() {
           <Link to="/letters">
             <Mail className="size-3.5" aria-hidden="true" />
             Future letters
+          </Link>
+        </Button>
+        <Button asChild variant="outline" size="sm">
+          <Link to="/notifications">
+            <Bell className="size-3.5" aria-hidden="true" />
+            Notifications
           </Link>
         </Button>
       </div>

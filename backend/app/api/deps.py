@@ -21,11 +21,14 @@ from app.repositories.letters import LetterRepository
 from app.repositories.notifications import NotificationRepository
 from app.repositories.rate_limits import RateLimitRepository
 from app.repositories.users import UserRepository
+from app.services.account_mailer import AccountMailer
 from app.services.auth_service import AuthService
 from app.services.capsule_service import CapsuleService
 from app.services.contribution_service import ContributionService
 from app.services.diary_service import DiaryService
+from app.services.email_service import SmtpEmailSender
 from app.services.letter_service import LetterService
+from app.services.notification_service import NotificationService
 from app.services.public_service import PublicDiaryService
 from app.services.rate_limit_service import RateLimiter
 
@@ -53,6 +56,14 @@ def get_auth_service(manager: DatabaseManagerDep) -> AuthService:
 
 
 AuthServiceDep = Annotated[AuthService, Depends(get_auth_service)]
+
+
+def get_account_mailer() -> AccountMailer:
+    sender = SmtpEmailSender(settings) if settings.email_configured else None
+    return AccountMailer(sender, settings.frontend_base_url)
+
+
+AccountMailerDep = Annotated[AccountMailer, Depends(get_account_mailer)]
 
 
 def get_diary_service(manager: DatabaseManagerDep) -> DiaryService:
@@ -92,6 +103,17 @@ def get_letter_service(manager: DatabaseManagerDep) -> LetterService:
 
 CapsuleServiceDep = Annotated[CapsuleService, Depends(get_capsule_service)]
 LetterServiceDep = Annotated[LetterService, Depends(get_letter_service)]
+
+
+def get_notification_service(manager: DatabaseManagerDep) -> NotificationService:
+    return NotificationService(
+        NotificationRepository(manager.collection(CollectionName.NOTIFICATIONS))
+    )
+
+
+NotificationServiceDep = Annotated[
+    NotificationService, Depends(get_notification_service)
+]
 
 
 def get_rate_limiter(manager: DatabaseManagerDep) -> RateLimiter:

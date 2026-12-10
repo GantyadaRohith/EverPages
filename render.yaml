@@ -38,6 +38,8 @@ services:
         value: everpages
       - key: CORS_ORIGINS
         sync: false
+      - key: FRONTEND_BASE_URL
+        sync: false
       - key: SCHEDULER_TOKEN
         sync: false
       # Optional: Cloudflare Turnstile and encryption key.

@@ -1,8 +1,8 @@
 # EverPages — Development Status
 
 **Last updated:** 2026-12-10
-**Current milestone:** Milestone 6 — guest contributions and deployment hardening
-**Next milestone:** photos and audio, exports, QR codes, reading modes
+**Current milestone:** Milestone 7 — notifications and account completion
+**Next milestone:** encryption at rest, CSRF tokens, real deployment
 
 ## Milestone 1 — foundation (complete)
 
@@ -86,12 +86,24 @@
 - [x] `mongodump` backup and restore scripts for bash and PowerShell
 - [x] Migration script with `--dry-run` and no deletions
 
+## Milestone 7 — notifications and account completion (complete)
+
+- [x] Notification API: list, unread count, mark read, mark all read, delete
+- [x] `/notifications` page with read and delete actions
+- [x] Header bell with an unread badge; no bell for guests
+- [x] Forgot-password, reset-password and verify-email screens
+- [x] Login links to password recovery
+- [x] Owner diary settings edit title, introduction and privacy
+- [x] Owner can delete a diary from the dashboard
+- [x] Capsule delete and letter delete buttons
+- [x] SMTP sends verification and reset emails with `FRONTEND_BASE_URL` links
+
 ## Test results
 
 | Suite | Command | Before | After |
 | --- | --- | --- | --- |
-| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 84 passed |
-| Frontend | `cd frontend && npm test` | 16 passed (5 files) | 23 passed (6 files) |
+| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 91 passed |
+| Frontend | `cd frontend && npm test` | 16 passed (5 files) | 28 passed (8 files) |
 | Frontend typecheck | `npx tsc -b` | clean | clean |
 | Frontend build | `npm run build` | success | success |
 
@@ -103,7 +115,6 @@
 - Reading modes and an admin area
 - CSRF tokens for cookie-authenticated writes
 - AES-GCM encryption at rest for capsules and letters
-- A notification screen and header bell
 - Real SMTP provider and a live delivery test
 - Deploy to Vercel, Render and Atlas, then run the post-deploy checklist
 
@@ -130,8 +141,8 @@ Turnstile. Hosting targets: Vercel, Render, GitHub Actions.
 
 ## Next recommended actions
 
-1. Configure SMTP and test one real letter.
-2. Deploy and walk the post-deploy checklist, including WhatsApp and iPhone.
-3. Add AES-GCM for capsule and letter text.
-4. Build the notifications screen.
+1. Add AES-GCM encryption for capsule and letter text.
+2. Add CSRF tokens for cookie-authenticated writes.
+3. Configure SMTP and test one real letter.
+4. Deploy and walk the post-deploy checklist, including WhatsApp and iPhone.
 5. Add photo and audio uploads.

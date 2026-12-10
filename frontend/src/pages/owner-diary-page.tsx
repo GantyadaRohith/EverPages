@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
-import { Link, useParams } from "react-router-dom"
+import { Link, useNavigate, useParams } from "react-router-dom"
 import {
   Archive,
   ArchiveRestore,
@@ -24,18 +24,20 @@ import { ApiError } from "@/lib/api-client"
 import { formatDateTime } from "@/lib/utils"
 import {
   deleteContribution,
+  deleteOwnDiary,
   listOwnerContributions,
   readOwnDiary,
   setContributionFlags,
   updateOwnDiary,
 } from "@/services/diary-owner"
-import type { ContributionPublic, DiaryPublic } from "@/types/diary"
+import type { ContributionPublic, DiaryPublic, Privacy } from "@/types/diary"
 import { relationshipLabels, type Relationship } from "@/types/public"
 
 const relationships = Object.entries(relationshipLabels) as [Relationship, string][]
 
 export function OwnerDiaryPage() {
   const { diaryId = "" } = useParams()
+  const navigate = useNavigate()
 
   const [diary, setDiary] = useState<DiaryPublic | null>(null)
   const [entries, setEntries] = useState<ContributionPublic[]>([])
@@ -53,6 +55,10 @@ export function OwnerDiaryPage() {
   const [pendingOnly, setPendingOnly] = useState(false)
   const [archived, setArchived] = useState<"all" | "only" | "without">("without")
 
+  const [title, setTitle] = useState("")
+  const [description, setDescription] = useState("")
+  const [privacy, setPrivacy] = useState<Privacy>("private")
+  const [deleting, setDeleting] = useState(false)
   const [allowAnonymous, setAllowAnonymous] = useState(true)
   const [showPublic, setShowPublic] = useState(false)
   const [moderation, setModeration] = useState(false)
@@ -100,6 +106,9 @@ export function OwnerDiaryPage() {
       .then((found) => {
         if (!active) return
         setDiary(found)
+        setTitle(found.title)
+        setDescription(found.description ?? "")
+        setPrivacy(found.privacy)
         setAllowAnonymous(found.allow_anonymous)
         setShowPublic(found.show_entries_publicly)
         setModeration(found.moderation_enabled)
@@ -157,6 +166,9 @@ export function OwnerDiaryPage() {
     setNotice(null)
     try {
       const payload: Parameters<typeof updateOwnDiary>[1] = {
+        title: title.trim(),
+        description: description.trim() || null,
+        privacy,
         allow_anonymous: allowAnonymous,
         show_entries_publicly: showPublic,
         moderation_enabled: moderation,
@@ -170,6 +182,20 @@ export function OwnerDiaryPage() {
       setNotice(caught instanceof Error ? caught.message : "Could not save the settings.")
     } finally {
       setSavingSettings(false)
+    }
+  }
+
+  async function removeDiary() {
+    if (!window.confirm("Delete this diary and every entry in it? This cannot be undone.")) {
+      return
+    }
+    setDeleting(true)
+    try {
+      await deleteOwnDiary(diaryId)
+      navigate("/account", { replace: true })
+    } catch (caught) {
+      setNotice(caught instanceof Error ? caught.message : "Could not delete the diary.")
+      setDeleting(false)
     }
   }
 
@@ -253,6 +279,50 @@ export function OwnerDiaryPage() {
         </CardHeader>
         <CardContent>
           <form onSubmit={saveSettings} className="space-y-4" noValidate>
+            <div className="grid gap-4 sm:grid-cols-[1.5fr_1fr]">
+              <div className="space-y-1.5">
+                <label htmlFor="book-title" className="text-sm font-medium text-brown">
+                  Title
+                </label>
+                <Input
+                  id="book-title"
+                  value={title}
+                  maxLength={120}
+                  onChange={(event) => setTitle(event.target.value)}
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="book-privacy" className="text-sm font-medium text-brown">
+                  Who can open it by link
+                </label>
+                <select
+                  id="book-privacy"
+                  value={privacy}
+                  onChange={(event) => setPrivacy(event.target.value as Privacy)}
+                  className="h-10 w-full rounded-md border border-input bg-ivory-50 px-3 text-sm text-brown"
+                >
+                  <option value="private">Private — only me</option>
+                  <option value="unlisted">Shared by link</option>
+                  <option value="public">Public</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <label htmlFor="book-description" className="text-sm font-medium text-brown">
+                Introduction
+              </label>
+              <textarea
+                id="book-description"
+                value={description}
+                maxLength={1000}
+                rows={3}
+                onChange={(event) => setDescription(event.target.value)}
+                className="w-full rounded-md border border-input bg-ivory-50 px-3 py-2 text-sm leading-relaxed text-brown"
+                placeholder="A welcome for the people who write here"
+              />
+            </div>
+
             <div className="grid gap-3 sm:grid-cols-3">
               <label className="flex items-start gap-2 rounded-md border border-beige/70 p-3 text-sm text-brown-muted">
                 <input
@@ -311,6 +381,18 @@ export function OwnerDiaryPage() {
                   Remove password
                 </Button>
               )}
+            </div>
+
+            <div className="border-t border-beige/70 pt-4">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => void removeDiary()}
+                disabled={deleting}
+              >
+                <Trash2 className="size-3.5" aria-hidden="true" />
+                {deleting ? "Deleting…" : "Delete this diary"}
+              </Button>
             </div>
           </form>
         </CardContent>

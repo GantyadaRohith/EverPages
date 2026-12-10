@@ -26,3 +26,18 @@ export function logoutRequest() {
 export function fetchCurrentUser() {
   return apiClient.get<UserPublic>("/auth/me")
 }
+
+export function requestPasswordReset(email: string) {
+  return apiClient.post<MessageResponse>("/auth/password-reset/request", { email })
+}
+
+export function confirmPasswordReset(token: string, newPassword: string) {
+  return apiClient.post<MessageResponse>("/auth/password-reset/confirm", {
+    token,
+    new_password: newPassword,
+  })
+}
+
+export function verifyEmailToken(token: string) {
+  return apiClient.post<MessageResponse>("/auth/verify-email", { token })
+}

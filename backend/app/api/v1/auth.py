@@ -6,7 +6,12 @@ import logging
 
 from fastapi import APIRouter, Request, Response, status
 
-from app.api.deps import AuthServiceDep, CurrentUserDep, RateLimiterDep
+from app.api.deps import (
+    AccountMailerDep,
+    AuthServiceDep,
+    CurrentUserDep,
+    RateLimiterDep,
+)
 from app.core.config import settings
 from app.core.exceptions import AuthenticationError, ValidationError
 from app.models.documents import User
@@ -90,6 +95,7 @@ async def register(
     response: Response,
     auth: AuthServiceDep,
     limiter: RateLimiterDep,
+    mailer: AccountMailerDep,
 ) -> AuthSessionResponse:
     await limiter.consume(
         "register:ip",
@@ -107,6 +113,7 @@ async def register(
     raw_token = await auth.issue_verification_token(
         user, TokenPurpose.EMAIL_VERIFICATION
     )
+    await mailer.send_verification(user, raw_token)
     _log_token_in_development(raw_token, "email_verification")
     return await _start_session(response, auth, user, request)
 
@@ -208,6 +215,7 @@ async def request_password_reset(
     request: Request,
     auth: AuthServiceDep,
     limiter: RateLimiterDep,
+    mailer: AccountMailerDep,
 ) -> MessageResponse:
     # Always the same answer, so callers cannot probe which emails exist.
     message = "If that email has an account, a reset link is on its way."
@@ -231,6 +239,7 @@ async def request_password_reset(
         raw_token = await auth.issue_verification_token(
             user, TokenPurpose.PASSWORD_RESET
         )
+        await mailer.send_password_reset(user, raw_token)
         _log_token_in_development(raw_token, "password_reset")
     return MessageResponse(message=message)
 

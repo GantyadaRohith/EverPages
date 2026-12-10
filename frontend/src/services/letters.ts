@@ -12,3 +12,7 @@ export function createLetter(payload: LetterCreateInput) {
 export function cancelLetter(letterId: string) {
   return apiClient.post<LetterPublic>(`/letters/${letterId}/cancel`)
 }
+
+export function deleteLetter(letterId: string) {
+  return apiClient.delete<void>(`/letters/${letterId}`)
+}

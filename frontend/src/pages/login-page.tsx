@@ -80,6 +80,14 @@ export function LoginPage() {
             onChange={(event) => setPassword(event.target.value)}
             placeholder="Your passphrase"
           />
+          <div className="text-right">
+            <Link
+              to="/forgot-password"
+              className="text-xs text-brown-muted underline-offset-4 hover:underline"
+            >
+              Forgot your password?
+            </Link>
+          </div>
         </div>
 
         {error && (

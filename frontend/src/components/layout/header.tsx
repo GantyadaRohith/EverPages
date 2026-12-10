@@ -1,9 +1,12 @@
+import { useEffect, useState } from "react"
 import { NavLink, useLocation, useNavigate } from "react-router-dom"
+import { Bell } from "lucide-react"
 
 import { Logo } from "@/components/shared/logo"
 import { Button } from "@/components/ui/button"
 import { useAuth } from "@/context/auth-context"
 import { cn } from "@/lib/utils"
+import { fetchUnreadCount } from "@/services/notifications"
 
 interface NavItem {
   to: string
@@ -20,8 +23,27 @@ export function Header() {
   const { status, user, logout } = useAuth()
   const navigate = useNavigate()
   const { pathname } = useLocation()
+  const [unread, setUnread] = useState(0)
   // A guest book never asks a visitor to sign in.
   const onPublicBook = pathname.startsWith("/book/")
+
+  useEffect(() => {
+    if (status !== "authenticated") {
+      setUnread(0)
+      return
+    }
+    let active = true
+    fetchUnreadCount()
+      .then((response) => {
+        if (active) setUnread(response.unread_count)
+      })
+      .catch(() => {
+        if (active) setUnread(0)
+      })
+    return () => {
+      active = false
+    }
+  }, [status, pathname])
 
   async function handleSignOut() {
     // Leave the protected page before the status changes, so the route guard
@@ -52,6 +74,28 @@ export function Header() {
               {link.label}
             </NavLink>
           ))}
+
+          {status === "authenticated" && (
+            <NavLink
+              to="/notifications"
+              aria-label={unread > 0 ? `Notifications, ${unread} unread` : "Notifications"}
+              className={({ isActive }) =>
+                cn(
+                  "relative inline-flex items-center justify-center rounded-full p-2 transition-colors",
+                  isActive
+                    ? "bg-parchment-200 text-brown-ink"
+                    : "text-brown-muted hover:bg-parchment-200/60 hover:text-brown",
+                )
+              }
+            >
+              <Bell className="size-4" aria-hidden="true" />
+              {unread > 0 && (
+                <span className="absolute right-0.5 top-0.5 inline-flex min-w-4 items-center justify-center rounded-full bg-rose px-1 text-[0.6rem] font-medium leading-4 text-ivory">
+                  {unread > 9 ? "9+" : unread}
+                </span>
+              )}
+            </NavLink>
+          )}
 
           {status === "authenticated" && (
             <NavLink

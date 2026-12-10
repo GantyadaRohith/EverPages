@@ -36,9 +36,12 @@
 
 ## Email and unverified accounts
 
-- SMTP is the production path. In production, a missing SMTP configuration
-  logs a clear startup warning. Verification and reset tokens are never written
-  to logs in production, only in development and test.
+- SMTP is the production path. When it is configured, the API sends the email
+  verification and password reset links, and `FRONTEND_BASE_URL` decides which
+  site those links open.
+- In production, a missing SMTP configuration logs a clear startup warning and
+  no account email is sent. Verification and reset tokens are never written to
+  logs in production, only in development and test.
 - An unverified account can sign in, create diaries, write and manage entries,
   and seal capsules. It cannot schedule a future letter in production, because
   delivery needs a verified sender address. The API returns 403 for that one

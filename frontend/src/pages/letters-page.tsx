@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { motion } from "framer-motion"
-import { Loader2, Mail, PenLine, Send } from "lucide-react"
+import { Loader2, Mail, PenLine, Send, Trash2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { cancelLetter, createLetter, listLetters } from "@/services/letters"
+import {
+  cancelLetter,
+  createLetter,
+  deleteLetter,
+  listLetters,
+} from "@/services/letters"
 import { listDiaries } from "@/services/diaries"
 import { formatDateTime } from "@/lib/utils"
 import type { DiaryPublic } from "@/types/diary"
@@ -87,6 +92,16 @@ export function LettersPage() {
     }
   }
 
+  async function handleDelete(letter: LetterPublic) {
+    if (!window.confirm("Delete this letter?")) return
+    try {
+      await deleteLetter(letter.id)
+      setLetters((current) => current.filter((item) => item.id !== letter.id))
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not delete the letter.")
+    }
+  }
+
   async function handleCancel(letter: LetterPublic) {
     try {
       const updated = await cancelLetter(letter.id)
@@ -151,10 +166,21 @@ export function LettersPage() {
                   </Badge>
                 </div>
 
-                {letter.status === "scheduled" && (
-                  <div className="mt-4 flex justify-end">
-                    <Button size="sm" variant="ghost" onClick={() => void handleCancel(letter)}>
-                      Cancel letter
+                {letter.status !== "delivered" && (
+                  <div className="mt-4 flex flex-wrap justify-end gap-2">
+                    {letter.status === "scheduled" && (
+                      <Button size="sm" variant="ghost" onClick={() => void handleCancel(letter)}>
+                        Cancel letter
+                      </Button>
+                    )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      onClick={() => void handleDelete(letter)}
+                      aria-label={`Delete ${letter.subject}`}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      Delete
                     </Button>
                   </div>
                 )}

@@ -83,6 +83,8 @@ class Settings(BaseSettings):
     content_encryption_key: str | None = None
 
     # -- Email (optional; letters stay scheduled without it) --------------
+    # Public web address used in verification and reset links.
+    frontend_base_url: str = "http://127.0.0.1:5173"
     smtp_host: str | None = None
     smtp_port: int = 587
     smtp_username: str | None = None

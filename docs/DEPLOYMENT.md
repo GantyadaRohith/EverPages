@@ -87,6 +87,7 @@ The API creates the 12 collections and 44 indexes on first start.
 | `SESSION_COOKIE_SAMESITE` | `lax` (the Vercel rewrite makes the API same-origin) |
 | `TRUSTED_PROXY_HOPS` | `1` (read the guest IP from the Render proxy only) |
 | `SCHEDULER_TOKEN` | output of `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
+| `FRONTEND_BASE_URL` | `https://your-app.vercel.app` (used in email links) |
 | `SESSION_TTL_HOURS` | `168` |
 | `LOG_LEVEL` | `INFO` |
 
@@ -192,6 +193,11 @@ it):
 Use a provider that allows SMTP. Resend, Brevo, Mailgun and Postmark all do.
 Verify the sender domain first, or mail will go to spam.
 
+When SMTP is set, the API sends the email verification link and the password
+reset link. Set `FRONTEND_BASE_URL` to the Vercel URL so those links open the
+right site. Without SMTP, production logs a warning and no account email is
+sent; development and test print the token in the API log.
+
 ## 5. Connect the two
 
 1. Copy the real Vercel URL, for example `https://everpages.vercel.app`.
@@ -261,7 +267,7 @@ combination.
 | Render build fails on `pymongo` | Old Python or pip | Set `PYTHON_VERSION=3.13.5` and upgrade pip in the build command |
 | First request very slow | Free instance was asleep | Expected; upgrade the plan or ping `/api/v1/health` |
 | `/connection` 404 after refresh | SPA rewrite missing | Keep `frontend/vercel.json` and the `frontend` root directory |
-| Verification email never arrives | No SMTP settings | Set `SMTP_HOST` and friends; in development the API logs the token |
+| Verification email never arrives | No SMTP settings, or no `FRONTEND_BASE_URL` | Set `SMTP_HOST` and friends and check the spam folder; in development the API logs the token |
 | Letters stay `scheduled` forever | Cron job not running, or no SMTP | Run `scripts/run_scheduler.py --once`; check the cron logs and SMTP values |
 
 ---

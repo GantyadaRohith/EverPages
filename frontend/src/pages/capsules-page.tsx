@@ -1,13 +1,18 @@
 import { useCallback, useEffect, useState, type FormEvent } from "react"
 import { Link } from "react-router-dom"
 import { motion } from "framer-motion"
-import { Hourglass, Loader2, Lock, LockOpen, Plus } from "lucide-react"
+import { Hourglass, Loader2, Lock, LockOpen, Plus, Trash2 } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card"
 import { Input } from "@/components/ui/input"
-import { createCapsule, listCapsules, readCapsule } from "@/services/capsules"
+import {
+  createCapsule,
+  deleteCapsule,
+  listCapsules,
+  readCapsule,
+} from "@/services/capsules"
 import { listDiaries } from "@/services/diaries"
 import { formatDateTime } from "@/lib/utils"
 import type { CapsulePublic } from "@/types/capsule"
@@ -20,6 +25,7 @@ export function CapsulesPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [opened, setOpened] = useState<Record<string, string>>({})
   const [opening, setOpening] = useState<string | null>(null)
+  const [removing, setRemoving] = useState<string | null>(null)
 
   const [diaryId, setDiaryId] = useState("")
   const [title, setTitle] = useState("")
@@ -68,6 +74,19 @@ export function CapsulesPage() {
       setLoadError(error instanceof Error ? error.message : "Could not open the capsule.")
     } finally {
       setOpening(null)
+    }
+  }
+
+  async function handleDelete(capsule: CapsulePublic) {
+    if (!window.confirm("Delete this capsule and its words?")) return
+    setRemoving(capsule.id)
+    try {
+      await deleteCapsule(capsule.id)
+      setCapsules((current) => current.filter((item) => item.id !== capsule.id))
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Could not delete the capsule.")
+    } finally {
+      setRemoving(null)
     }
   }
 
@@ -185,6 +204,19 @@ export function CapsulesPage() {
                       </Button>
                     </div>
                   )}
+
+                  <div className="mt-3 flex justify-end">
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={removing === capsule.id}
+                      onClick={() => void handleDelete(capsule)}
+                      aria-label={`Delete ${capsule.title}`}
+                    >
+                      <Trash2 className="size-3.5" aria-hidden="true" />
+                      Delete
+                    </Button>
+                  </div>
                 </li>
               )
             })}
