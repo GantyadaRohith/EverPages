@@ -33,6 +33,8 @@ Indexes: `uniq_users_email`, `uniq_users_username`, `users_created_at_desc`,
 
 `owner_id` (ObjectId → users), `title`, `slug` (unique), `description`,
 `cover_theme`, `privacy` (private/unlisted/public), `status`,
+`allow_anonymous`, `requires_password`, `password_hash` (Argon2id guest
+password, never returned), `show_entries_publicly`, `moderation_enabled`,
 `contribution_count`, timestamps.
 
 Indexes: unique slug, `owner_id + created_at`, `owner_id + status`,
@@ -40,13 +42,29 @@ Indexes: unique slug, `owner_id + created_at`, `owner_id + status`,
 
 ### contributions
 
-One entry per friend per diary. `diary_id`, `author_id` (nullable for
-anonymous), `author_name`, `entry_type`, `title`, `content`, `media_ids`
-(bounded to 10 ObjectIds), `status`, timestamps.
+Guest entries are unbounded per book. `diary_id`, `author_id` (legacy, unused
+for guests), `author_name` (null for anonymous), `relationship`, `signature`,
+`associated_memory_date`, `displayed_anonymously`, `unlock_at`, `is_favourite`,
+`is_read`, `is_archived`, `is_approved`, `entry_type`, `title`, `content`,
+`media_ids` (bounded to 10 ObjectIds), `status`, timestamps.
 
 Indexes: `diary_id + created_at`, `author_id + created_at`,
-`diary_id + status + created_at`, and a partial unique index on
-`diary_id + author_id` for signed-in authors.
+`diary_id + status + created_at`, `diary_id + is_approved + created_at`,
+`diary_id + is_favourite`, `diary_id + is_archived`, `diary_id + is_read`,
+`diary_id + unlock_at`. The old one-entry-per-author unique index is dropped
+by the migration.
+
+### contribution_meta
+
+Separated abuse metadata: `contribution_id`, `ip_hmac`, `user_agent_hmac`,
+`content_hash`, timestamps. Unique `contribution_id`, a duplicate-scan index on
+`ip_hmac + content_hash + created_at`, and a TTL index that removes records
+after `CONTRIBUTION_META_RETENTION_DAYS` (90 by default).
+
+### rate_limits
+
+Fixed-window counters: `key` (unique, includes the window start), `count`,
+`window_start`, `expires_at`. A TTL index removes expired buckets.
 
 ### media
 
@@ -107,3 +125,7 @@ Indexes: unique `token_hash`, `user_id + purpose`, TTL on `expires_at`.
 `python ../scripts/init_db.py` prints the collections and index counts it
 created. The test suite asserts that every collection has an index definition
 and that the TTL indexes exist in the live database.
+
+`scripts/migrate_guest_contributions.py` adds the new fields to old documents,
+drops the old author index, and creates the current indexes. It supports
+`--dry-run` and never deletes contribution documents.

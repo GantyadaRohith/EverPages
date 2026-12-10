@@ -1,111 +1,137 @@
 # EverPages — Development Status
 
 **Last updated:** 2026-12-10
-**Current milestone:** Milestone 5 — keepsake screens and scheduled delivery
-**Next milestone:** Email hardening, rate limits and public launch checks
+**Current milestone:** Milestone 6 — guest contributions and deployment hardening
+**Next milestone:** photos and audio, exports, QR codes, reading modes
 
 ## Milestone 1 — foundation (complete)
 
-- [x] FastAPI application factory with async lifespan management
-- [x] PyMongo Async (`AsyncMongoClient`) connection manager with graceful shutdown
-- [x] MongoDB settings, Pydantic v2 settings, structured JSON logging
-- [x] Centralized exception handling with one error envelope
-- [x] CORS, API versioning at `/api/v1`, Swagger UI
-- [x] Health endpoints: `/api/v1/health`, `/api/v1/health/database`
-- [x] 35 indexes over ten collections (unique, compound, partial, TTL)
-- [x] Document models with UTC timestamps and ObjectId references
-- [x] React + TypeScript + Vite, Tailwind paper design, shadcn/ui primitives
-- [x] Framer Motion, React Router, typed API client, connectivity page
+- FastAPI factory, async lifespan, PyMongo Async manager, Pydantic v2 settings
+- One error envelope, CORS, `/api/v1`, health and database health endpoints
+- Collection specs, index specs, document models, repositories
+- React + Vite + TypeScript, Tailwind paper design, typed API client
 
 ## Milestone 2 — authentication (complete)
 
-- [x] Register, login, logout, current user
-- [x] Email verification and password reset tokens (single use, expiring)
-- [x] Argon2id hashing, SHA-256 token hashes, server-side sessions
-- [x] HTTP-only cookie with configurable `SameSite` and `Secure`; startup guards
-- [x] Password reset revokes every session
+- Register, login, logout, me, email verification, password reset
+- Argon2id hashes, SHA-256 token hashes, HTTP-only cookie sessions
+- Configurable `SameSite` and `Secure`, startup guards
 
-## Milestone 3 — diaries, contributions, auth screens (complete)
+## Milestone 3 — diaries and contributions (complete)
 
-- [x] Diary CRUD with owner checks and unique slugs
-- [x] Public diary read by slug; private diaries answer 404
-- [x] Friend contributions: one per diary, no self-entries
-- [x] Author edits, owner hides/restores, author or owner deletes
-- [x] `contribution_count` updated atomically; cascade delete
-- [x] Sign-in, sign-up, protected account page, diary creation
-- [x] Shared diary page `/d/{slug}` with entry form
+- Diary CRUD, unique slugs, private books answer 404
+- Owner-side entries, moderation status, cascade delete
 
 ## Milestone 4 — capsules and letters API (complete)
 
-- [x] Sealed time capsules with future-only unlock dates
-- [x] Capsule content hidden until unlock; owner-only access
-- [x] Future letters with future-only delivery dates, author-only access
-- [x] Letter list, read, cancel and delete
+- Sealed time capsules, future letters, owner/author checks
+- Content hidden until the unlock date
 
 ## Milestone 5 — keepsake screens and delivery (complete)
 
-- [x] `/capsules` page: list, seal a capsule, reveal after unlock
-- [x] `/letters` page: list, schedule, cancel
-- [x] Account page links to both keepsake pages; footer no longer names a milestone
-- [x] SMTP email sender built from settings (`EMAIL_FROM`, `SMTP_*`)
-- [x] `DeliveryService`: sends due letters, marks delivered or failed with a reason
-- [x] Capsules unlock once and create a notification for the owner
-- [x] `scripts/run_scheduler.py --once` and loop mode
-- [x] Render cron service in `render.yaml`, deployment guide section
+- `/capsules` and `/letters` pages
+- SMTP sender, delivery service, scheduler script, Render cron blueprint
+
+## Milestone 6 — guest flow and hardening (complete)
+
+### Guest flow
+
+- [x] `GET /public/diaries/{slug}` with cover data, owner name, flags, signed form token
+- [x] `POST /public/diaries/{slug}/unlock` with a 2-hour slug-bound cookie
+- [x] `POST /public/diaries/{slug}/contributions` without an account
+- [x] `GET /public/diaries/{slug}/contributions` when the owner shares entries
+- [x] Diary switches: `allow_anonymous`, `requires_password`, password hash,
+      `show_entries_publicly`, `moderation_enabled`
+- [x] Anonymous entries store no name and no signature
+- [x] Moderation: new entries wait for owner approval
+- [x] Sealed guest entries: content absent from every response until `unlock_at`
+- [x] Owner filters: search, relationship, date range, anonymous, favourites,
+      unread, archived, pending
+- [x] Owner actions: favourite, read, archive, approve, reject, delete
+- [x] Guest create/edit/delete paths removed; old one-entry limit removed
+- [x] Owner notification on each accepted entry, without message text
+
+### Abuse protection
+
+- [x] Mongo fixed-window rate limiter with a TTL index (no Redis)
+- [x] 5 per IP per 10 minutes, 20 per IP per day, 200 per book per day
+- [x] Unlock: 5 failures per IP and book per 15 minutes, then 429 with Retry-After
+- [x] Honeypot, minimum fill time, signed form token, 64 KB body limit
+- [x] Duplicate content from one IP accepted once in 24 hours
+- [x] Optional Cloudflare Turnstile, off unless `TURNSTILE_SECRET_KEY` is set
+- [x] Client IP read only through `TRUSTED_PROXY_HOPS`
+- [x] `contribution_meta`: HMAC-SHA256 values, 90-day TTL, never in a response
+- [x] Raw HTML stripped on the server; client renders text, bold and italic only
+
+### Frontend
+
+- [x] `/book/:slug` landing with password gate and no login prompt
+- [x] `/book/:slug/write` with prompts, Markdown toolbar, counter, draft restore,
+      preview, seal presets, honeypot, 429 and error states
+- [x] `/book/:slug/success` with the required sentence
+- [x] `/d/:slug` redirects to `/book/:slug`
+- [x] Owner dashboard at `/account/diaries/:id` with every filter and action wired
+- [x] Mobile-first layout; the form fits a 360 px screen
+
+### Deployment and security
+
+- [x] Vercel `/api/*` rewrite, production `VITE_API_BASE_URL=/api/v1`,
+      `SameSite=lax`, Vite development proxy
+- [x] `POST /api/v1/internal/run-scheduler` with constant-time token check
+- [x] GitHub Actions scheduler workflow; Render cron is optional and may be paid
+- [x] Login, register and reset rate limits; generic errors
+- [x] Verification and reset tokens log only in development and test
+- [x] SMTP startup warning in production; unverified accounts cannot schedule letters
+- [x] `docs/SECURITY.md` states that content is access controlled, not encrypted
+- [x] `mongodump` backup and restore scripts for bash and PowerShell
+- [x] Migration script with `--dry-run` and no deletions
 
 ## Test results
 
-| Suite | Command | Result |
-| --- | --- | --- |
-| Backend | `python -m pytest` | 68 passed |
-| Frontend | `npm test` | 16 passed (5 files) |
-| Frontend typecheck | `npx tsc -b` | clean |
-| Frontend build | `npm run build` | success |
-| Scheduler | `python scripts/run_scheduler.py --once` | ran, reported counts, no SMTP warns correctly |
-| Browser | seal capsule, schedule letter | worked in Chromium against the real API |
-
-The browser check used a throwaway account. I removed that account, its diary,
-capsule, letter and sessions from the local database afterwards.
+| Suite | Command | Before | After |
+| --- | --- | --- | --- |
+| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 84 passed |
+| Frontend | `cd frontend && npm test` | 16 passed (5 files) | 23 passed (6 files) |
+| Frontend typecheck | `npx tsc -b` | clean | clean |
+| Frontend build | `npm run build` | success | success |
 
 ## Pending
 
-- Real email provider (SMTP values) in every environment
-- Capsule open notification shown in the client (API only today)
-- Edit and delete for diaries, capsules and letters in the UI
-- Share links with expiring invites
-- Media uploads with validation and storage
-- Reports and moderation queue
-- Rate limiting and CSRF protection for cookie-auth writes
-- Deployment to Vercel, Render and Atlas (guide ready, not run)
+- Photo and audio uploads
+- PDF/ZIP export
+- QR codes and Open Graph route
+- Reading modes and an admin area
+- CSRF tokens for cookie-authenticated writes
+- AES-GCM encryption at rest for capsules and letters
+- A notification screen and header bell
+- Real SMTP provider and a live delivery test
+- Deploy to Vercel, Render and Atlas, then run the post-deploy checklist
 
 ## Known issues
 
-- No SMTP settings are configured here. Due letters stay `scheduled` and the
-  scheduler says so in its log. Nothing is marked delivered without a send.
-- Capsule text is not encrypted at rest.
-- A letter marked `failed` is not retried automatically; a person must resend it.
-- The notification written on capsule unlock has no screen yet.
-- The browser check did not cover an unlocked capsule; backend tests cover it.
-- `SameSite=None` cookies are needed when the UI and API are on different sites.
-- No rate limiting yet.
-- Starlette warns that `HTTP_422_UNPROCESSABLE_ENTITY` is renamed; the status
-  code is unaffected.
+- Capsule and future-letter text is not encrypted at rest.
+- A failed letter is not retried automatically.
+- `SameSite=None` remains a documented fallback; the Vercel rewrite is the
+  recommended path.
+- Cloudflare Turnstile is implemented but not exercised against the live service.
+- A stateless book-unlock cookie holds one slug at a time. Unlocking a second
+  password book replaces the first.
 
 ## Dependencies
 
 Runtime: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`,
-`email-validator`, `pymongo` (async), `dnspython`, `argon2-cffi`.
+`email-validator`, `pymongo` (async), `dnspython`, `argon2-cffi`, `httpx`.
 
 Development: `pytest`, `pytest-asyncio`, `httpx`, `vitest`, Testing Library,
 `jsdom`, TypeScript, Tailwind, PostCSS, Autoprefixer.
 
-External: MongoDB (local or Atlas), optional SMTP provider. Hosting targets:
-Vercel, Render (web service and cron).
+External: MongoDB (local or Atlas), optional SMTP, optional Cloudflare
+Turnstile. Hosting targets: Vercel, Render, GitHub Actions.
 
 ## Next recommended actions
 
-1. Add a notifications screen and a bell in the header.
-2. Add edit and delete controls for diaries, capsules and letters in the UI.
-3. Add rate limiting on auth and contribution writes.
-4. Configure SMTP and run a real delivery test.
-5. Deploy to Vercel, Render and Atlas with the smoke-test checklist.
+1. Configure SMTP and test one real letter.
+2. Deploy and walk the post-deploy checklist, including WhatsApp and iPhone.
+3. Add AES-GCM for capsule and letter text.
+4. Build the notifications screen.
+5. Add photo and audio uploads.

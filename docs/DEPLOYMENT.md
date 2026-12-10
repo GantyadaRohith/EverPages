@@ -47,7 +47,7 @@ secret file is staged.
    URL-encode special characters in the password (`@` → `%40`, `#` → `%23`).
 5. Keep this string. It goes into Render as `MONGODB_URI`. Never commit it.
 
-The API creates the 10 collections and 35 indexes on first start.
+The API creates the 12 collections and 44 indexes on first start.
 
 ---
 
@@ -84,9 +84,14 @@ The API creates the 10 collections and 35 indexes on first start.
 | `MONGODB_CREATE_INDEXES` | `true` |
 | `CORS_ORIGINS` | `https://your-app.vercel.app` (exact origin, no trailing slash) |
 | `SESSION_COOKIE_SECURE` | `true` |
-| `SESSION_COOKIE_SAMESITE` | `none` |
+| `SESSION_COOKIE_SAMESITE` | `lax` (the Vercel rewrite makes the API same-origin) |
+| `TRUSTED_PROXY_HOPS` | `1` (read the guest IP from the Render proxy only) |
+| `SCHEDULER_TOKEN` | output of `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `SESSION_TTL_HOURS` | `168` |
 | `LOG_LEVEL` | `INFO` |
+
+Optional: `TURNSTILE_SECRET_KEY` turns on Cloudflare Turnstile for guest
+entries. Leave it empty to keep the check off.
 
 `APP_ENV=production` makes the API refuse to start without a real `SECRET_KEY`
 and without `SESSION_COOKIE_SECURE=true`.
@@ -118,32 +123,62 @@ and without `SESSION_COOKIE_SECURE=true`.
 3. Environment variable (Production, Preview and Development):
 
    ```
-   VITE_API_BASE_URL=https://<service-name>.onrender.com/api/v1
+   VITE_API_BASE_URL=/api/v1
    ```
 
    Vite bakes this value into the build. Change it and you must redeploy.
-4. Deploy. `frontend/vercel.json` already sends every route to `index.html`, so
-   `/connection` works on refresh.
+4. Open `frontend/vercel.json`. Replace the host in the `/api/:path*` rewrite
+   with your real Render URL:
+
+   ```json
+   {
+     "source": "/api/:path*",
+     "destination": "https://<service-name>.onrender.com/api/:path*"
+   }
+   ```
+
+   The second rewrite still sends every other route to `index.html`, so
+   `/connection` and `/book/<slug>` work on refresh. The browser now calls the
+   API on its own domain, so the session cookie is first-party.
+
+   Local development is unchanged: Vite proxies `/api` to
+   `http://127.0.0.1:8000`. Set `VITE_API_BASE_URL=/api/v1` in
+   `frontend/.env.local` if you prefer the proxy; the default absolute URL also
+   works.
 
 ---
 
 ## 4b. Scheduled work (letters and capsule unlocks)
 
-Letters are delivered and capsules unlock by a small job:
-`scripts/run_scheduler.py --once`. The job is safe to run often; it only
-touches due records.
+Letters are delivered and capsules unlock by a small job. It is safe to run
+often; it only touches due records.
 
-- **Render Blueprint**: `render.yaml` already defines a cron service named
-  `everpages-scheduler` that runs every 15 minutes.
-- **Manual**: Render dashboard → **New → Cron Job**, same repository, command
-  `python scripts/run_scheduler.py --once`, schedule `*/15 * * * *`.
-- **Local**: `backend/.venv/Scripts/python scripts/run_scheduler.py --once`.
+**Preferred: GitHub Actions, no paid service.**
+
+1. Set repository secrets:
+   - `EVERPAGES_API_URL` — `https://<service-name>.onrender.com`
+   - `SCHEDULER_TOKEN` — the same value as the Render variable
+2. `.github/workflows/scheduler.yml` calls
+   `POST /api/v1/internal/run-scheduler` every 15 minutes. You can also run it
+   by hand from the Actions tab.
+
+The endpoint compares `X-Scheduler-Token` to `SCHEDULER_TOKEN` in constant
+time. Without the variable it answers 503.
+
+**Alternative: Render cron (may be a paid plan).** The blueprint keeps an
+optional, commented cron block. If you use it, the command is
+`python scripts/run_scheduler.py --once`, schedule `*/15 * * * *`, and it needs
+`MONGODB_URI`, `MONGODB_DB_NAME`, `SECRET_KEY`, `APP_ENV` and the SMTP values.
+The GitHub Actions route needs no database access.
+
+**Local**: `backend/.venv/Scripts/python scripts/run_scheduler.py --once`.
 
 Without SMTP settings, due letters stay `scheduled` and nothing is sent. When
 SMTP is configured, the job sends the letter and marks it `delivered`, or
 marks it `failed` with the error in `last_error`.
 
-Add these variables to the API service **and** the cron service:
+Add these variables to the API service (and to the Render cron, if you keep
+it):
 
 | Key | Value |
 | --- | --- |
@@ -172,22 +207,20 @@ not match the address bar exactly. `https://www.example.com` and
 
 ---
 
-## 6. Cookies across two sites (important)
+## 6. Cookies and the API rewrite (important)
 
-The session is an HTTP-only cookie. By default it uses `SameSite=Lax`. When the
-UI is on `vercel.app` and the API is on `onrender.com`, the browser treats them
-as **different sites**, and a `Lax` cookie is not sent to the API.
+Use the Vercel rewrite from section 4. The browser then calls `/api/...` on the
+Vercel domain, and the session cookie is first-party. Keep
+`SESSION_COOKIE_SAMESITE=lax` with `SESSION_COOKIE_SECURE=true`. This works in
+iPhone Safari, Android Chrome and in-app browsers such as WhatsApp and
+Instagram.
 
-Two correct choices:
-
-1. **Recommended for production:** use one domain with two subdomains, for
-   example `app.example.com` (Vercel) and `api.example.com` (Render). They share
-   a site, so `SESSION_COOKIE_SAMESITE=lax` works and third-party cookie
-   blocking does not apply.
-2. **Free default:** `SESSION_COOKIE_SAMESITE=none` with
-   `SESSION_COOKIE_SECURE=true`. Browsers accept this, but some privacy modes
-   block third-party cookies. If sign-in does not stick, first check DevTools →
-   Application → Cookies for the API host.
+Fallback only: if you call Render directly from a different site, use
+`SESSION_COOKIE_SAMESITE=none` with `SESSION_COOKIE_SECURE=true`. Browsers
+accept it, but Safari, private mode and some in-app browsers block third-party
+cookies, so sign-in can fail there. A custom domain with the UI on
+`app.example.com` and the API on `api.example.com` is more reliable than
+`SameSite=None`, but the rewrite is simpler and needs no extra domain.
 
 Never use `SameSite=None` without HTTPS. The app refuses to start in that
 combination.
@@ -198,12 +231,22 @@ combination.
 
 - [ ] `GET /api/v1/health` returns 200.
 - [ ] `GET /api/v1/health/database` returns `connected: true`.
-- [ ] `/docs` loads and lists `/api/v1/auth/*` routes.
+- [ ] `/docs` loads and lists `/api/v1/public/*`, `/api/v1/auth/*` and
+      `/api/v1/internal/run-scheduler`.
 - [ ] Frontend `/connection` shows both services green.
-- [ ] Register a test account. The response sets
-      `everpages_session` (`HttpOnly`, `Secure`, `SameSite=None`).
+- [ ] Register a test account. The cookie is `HttpOnly`, `Secure`,
+      `SameSite=Lax`, and it is set for the Vercel host.
 - [ ] Reload the page and call `/api/v1/auth/me`; it returns the user.
 - [ ] Logout clears the cookie and `/auth/me` returns 401.
+- [ ] **iPhone Safari:** sign in, reload, and create a diary.
+- [ ] **Android Chrome:** sign in, reload, and create a diary.
+- [ ] **WhatsApp in-app browser:** open `/book/<slug>` in a private window
+      with no account, write an entry, and reach the success page.
+- [ ] The owner sees the guest entry, can favourite it, mark it read and delete
+      it.
+- [ ] An anonymous entry shows no name in the owner dashboard.
+- [ ] Six quick guest submissions from one connection return 429.
+- [ ] GitHub Actions → *EverPages scheduler* → Run workflow succeeds.
 - [ ] No secret appears in the GitHub repository or the Vercel/Render logs.
 
 ---
@@ -213,7 +256,7 @@ combination.
 | Symptom | Likely cause | Fix |
 | --- | --- | --- |
 | CORS error in the browser | `CORS_ORIGINS` mismatch | Add the exact frontend origin, no trailing slash |
-| Login returns 200 but `/me` is 401 | Cookie not sent cross-site | Use `SameSite=None` + `Secure`, or shared parent domain |
+| Login returns 200 but `/me` is 401 | Cookie not sent cross-site | Use the Vercel `/api` rewrite; if you must call Render directly, read section 6 |
 | `/health/database` returns 503 | Atlas URI, password or IP allowlist | Check Render logs, URL-encode the password, allow Render IPs |
 | Render build fails on `pymongo` | Old Python or pip | Set `PYTHON_VERSION=3.13.5` and upgrade pip in the build command |
 | First request very slow | Free instance was asleep | Expected; upgrade the plan or ping `/api/v1/health` |
@@ -241,4 +284,10 @@ created at API startup, so a new index needs one restart.
 - Keep Atlas network access as narrow as your hosting allows.
 - Set `APP_ENV=production`; it blocks the insecure development defaults.
 - Back up Atlas (M0 has no automatic backups; export with `mongodump`).
-- Add rate limiting on `/auth/login` before public launch. It is not built yet.
+- Login, register, reset and guest writes are rate limited in MongoDB.
+- Guest entries are plain text with a tiny Markdown subset. Raw HTML is
+  stripped on the server and never rendered as HTML.
+- Capsule and letter text is access controlled, not encrypted. See
+  [SECURITY.md](SECURITY.md).
+- Atlas M0 has no automatic backups: use `scripts/backup_mongo.sh` or the
+  PowerShell version.

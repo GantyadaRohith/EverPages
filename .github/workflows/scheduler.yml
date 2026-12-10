@@ -1,0 +1,24 @@
+name: EverPages scheduler
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch: {}
+
+jobs:
+  run-scheduler:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Trigger one scheduler pass
+        env:
+          API_URL: ${{ secrets.EVERPAGES_API_URL }}
+          SCHEDULER_TOKEN: ${{ secrets.SCHEDULER_TOKEN }}
+        run: |
+          if [ -z "$API_URL" ] || [ -z "$SCHEDULER_TOKEN" ]; then
+            echo "Set EVERPAGES_API_URL and SCHEDULER_TOKEN repository secrets."
+            exit 1
+          fi
+          curl --fail --silent --show-error \
+            --request POST \
+            --header "X-Scheduler-Token: $SCHEDULER_TOKEN" \
+            "$API_URL/api/v1/internal/run-scheduler"

@@ -1,5 +1,7 @@
-# Render blueprint for the EverPages API and scheduler.
+# Render blueprint for the EverPages API.
 # Use "New > Blueprint" in Render and point it at this repository.
+# The scheduler runs from GitHub Actions (see .github/workflows/scheduler.yml).
+# A Render cron job still works but may be a paid service; see docs/DEPLOYMENT.md.
 services:
   - type: web
     name: everpages-api
@@ -22,8 +24,12 @@ services:
         value: "true"
       - key: SESSION_COOKIE_SECURE
         value: "true"
+      # Same-origin through the Vercel /api rewrite, so lax is enough.
       - key: SESSION_COOKIE_SAMESITE
-        value: none
+        value: lax
+      # Render sits behind one proxy; read the client IP from that hop only.
+      - key: TRUSTED_PROXY_HOPS
+        value: "1"
       - key: SECRET_KEY
         sync: false
       - key: MONGODB_URI
@@ -32,35 +38,38 @@ services:
         value: everpages
       - key: CORS_ORIGINS
         sync: false
+      - key: SCHEDULER_TOKEN
+        sync: false
+      # Optional: Cloudflare Turnstile and encryption key.
+      - key: TURNSTILE_SECRET_KEY
+        sync: false
+      - key: CONTENT_ENCRYPTION_KEY
+        sync: false
 
-  - type: cron
-    name: everpages-scheduler
-    runtime: python
-    plan: starter
-    schedule: "*/15 * * * *"
-    rootDir: .
-    buildCommand: pip install --upgrade pip && pip install -r backend/requirements.txt
-    startCommand: python scripts/run_scheduler.py --once
-    envVars:
-      - key: PYTHON_VERSION
-        value: 3.13.5
-      - key: APP_ENV
-        value: production
-      - key: MONGODB_REQUIRED
-        value: "true"
-      - key: SECRET_KEY
-        sync: false
-      - key: MONGODB_URI
-        sync: false
-      - key: MONGODB_DB_NAME
-        value: everpages
-      - key: EMAIL_FROM
-        sync: false
-      - key: SMTP_HOST
-        sync: false
-      - key: SMTP_PORT
-        sync: false
-      - key: SMTP_USERNAME
-        sync: false
-      - key: SMTP_PASSWORD
-        sync: false
+# Optional Render cron job (may be a paid plan):
+#  - type: cron
+#    name: everpages-scheduler
+#    runtime: python
+#    schedule: "*/15 * * * *"
+#    rootDir: .
+#    buildCommand: pip install --upgrade pip && pip install -r backend/requirements.txt
+#    startCommand: python scripts/run_scheduler.py --once
+#    envVars:
+#      - key: APP_ENV
+#        value: production
+#      - key: SECRET_KEY
+#        sync: false
+#      - key: MONGODB_URI
+#        sync: false
+#      - key: MONGODB_DB_NAME
+#        value: everpages
+#      - key: SMTP_HOST
+#        sync: false
+#      - key: SMTP_PORT
+#        sync: false
+#      - key: SMTP_USERNAME
+#        sync: false
+#      - key: SMTP_PASSWORD
+#        sync: false
+#      - key: EMAIL_FROM
+#        sync: false

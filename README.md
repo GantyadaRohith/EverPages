@@ -4,11 +4,12 @@ A digital slam book and memory preservation platform. People collect the words
 their friends wrote for them, seal memories in time capsules, and send letters
 to the future.
 
-This repository contains **Milestones 1 to 4**: foundation, authentication,
-diaries with friend contributions, and time capsules with future letters.
-Everything that exists is real: async FastAPI, async MongoDB, Argon2id accounts,
-cookie sessions, indexes, a warm paper design system, working sign-in and
-sign-up, a shared-diary page, and sealed capsules.
+This repository contains **Milestones 1 to 6**: foundation, authentication,
+diaries, time capsules and future letters, the keepsake screens, and the public
+guest flow with deployment hardening. Everything that exists is real: async
+FastAPI, async MongoDB, Argon2id accounts, cookie sessions, indexes, a warm
+paper design system, guest books that need no account, rate limits, sealed
+capsules and scheduled delivery.
 
 Deployment steps for Vercel, Render and Atlas are in
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -126,6 +127,13 @@ Atlas URLs need DNS SRV lookups. `dnspython` is listed in `requirements.txt`.
 | `SESSION_COOKIE_NAME` | cookie name | everpages_session |
 | `SESSION_TTL_HOURS` | session lifetime | 168 |
 | `SESSION_COOKIE_SECURE` | HTTPS-only cookie | false |
+| `SESSION_COOKIE_SAMESITE` | lax / strict / none | lax |
+| `TRUSTED_PROXY_HOPS` | proxies trusted for the client IP | 0 |
+| `RATE_LIMIT_*` | guest, unlock and auth limits | see `.env.example` |
+| `CONTRIBUTION_META_RETENTION_DAYS` | abuse metadata lifetime | 90 |
+| `TURNSTILE_SECRET_KEY` | optional Cloudflare Turnstile | unset (off) |
+| `SCHEDULER_TOKEN` | secret for the scheduler endpoint | unset (disabled) |
+| `CONTENT_ENCRYPTION_KEY` | reserved for future encryption | unset |
 | `ARGON2_*` | hashing cost parameters | tuned defaults |
 | `MONGODB_URI` | connection string | mongodb://127.0.0.1:27017 |
 | `MONGODB_DB_NAME` | database name | everpages |
@@ -164,19 +172,38 @@ All diary routes need a session cookie.
 | GET | `/api/v1/diaries/{id}` | Owner only |
 | PATCH | `/api/v1/diaries/{id}` | Owner only |
 | DELETE | `/api/v1/diaries/{id}` | Owner only; also deletes its entries |
-| GET | `/api/v1/diaries/public/{slug}` | Shared (unlisted/public) diaries |
-| POST | `/api/v1/diaries/{id}/contributions` | Friends on a shared diary, one entry each |
-| GET | `/api/v1/diaries/{id}/contributions` | Owner sees all; friends see published only |
-| PATCH | `/api/v1/diaries/{id}/contributions/{entry}` | Entry author only |
-| PATCH | `.../{entry}/status` | Diary owner hides or restores an entry |
-| DELETE | `.../{entry}` | Entry author or diary owner |
+| GET | `/api/v1/diaries/public/{slug}` | Shared (unlisted/public) diaries, signed-in readers |
+| GET | `/api/v1/diaries/{id}/contributions` | Owner only, with filters |
+| PATCH | `.../{entry}/flags` | Owner favourites, reads, archives, approves or rejects |
+| PATCH | `.../{entry}/status` | Owner hides or restores an entry |
+| DELETE | `.../{entry}` | Owner only |
 
 Private diaries are hidden with a 404, not a 403, so their existence is not
 revealed. Contributions are separate documents with ObjectId references; the
 diary keeps a denormalised `contribution_count` that is updated atomically.
 
-Friends open a shared diary at `/d/{slug}` in the client, read the entries and
-leave one of their own.
+### Guest flow (no account)
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/v1/public/diaries/{slug}` | Cover data, owner name and flags |
+| POST | `/api/v1/public/diaries/{slug}/unlock` | Password check, 2-hour signed cookie |
+| POST | `/api/v1/public/diaries/{slug}/contributions` | Leave a memory, sealed or open |
+| GET | `/api/v1/public/diaries/{slug}/contributions` | Approved public entries, if the owner shares them |
+
+Guests write at `/book/{slug}`, preview, seal a letter and reach
+`/book/{slug}/success`. Old `/d/{slug}` links redirect there. Guests cannot
+edit or delete after sending; the owner manages every entry.
+
+Abuse protection is Mongo-backed: 5 entries per IP per 10 minutes, 20 per IP
+per day, 200 per book per day, 5 wrong passwords per IP and book per 15
+minutes. A honeypot, a signed form timestamp, a 64 KB body limit, optional
+Turnstile and duplicate detection complete the guard. Anonymous entries store
+no name or signature. IP and user-agent hashes live in `contribution_meta` and
+never appear in a response.
+
+Password-protected books return 401 with only the title and
+`requires_password: true` until the visitor unlocks them.
 
 ## Time capsules and future letters
 
@@ -199,14 +226,22 @@ unlocks due capsules (and writes a notification):
 backend/.venv/Scripts/python scripts/run_scheduler.py --once
 ```
 
-## Tests
+## Migration, tests and backups
 
 ```bash
+# One-time guest-flow migration (safe to run twice; --dry-run writes nothing)
+backend/.venv/Scripts/python scripts/migrate_guest_contributions.py --dry-run
+backend/.venv/Scripts/python scripts/migrate_guest_contributions.py
+
 # Backend (uses the everpages_test database; skips DB tests if MongoDB is down)
-backend/.venv/Scripts/python -m pytest backend
+cd backend && ./.venv/Scripts/python -m pytest
 
 # Frontend
-cd frontend && npm test
+cd frontend && npm test && npm run build
+
+# Backups (Atlas M0 has none automatic)
+MONGODB_URI="..." ./scripts/backup_mongo.sh
+MONGODB_URI="..." ./scripts/restore_mongo.sh backups/everpages-....archive.gz
 ```
 
 ## Project layout
