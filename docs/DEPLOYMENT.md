@@ -57,7 +57,8 @@ The API creates the 12 collections and 44 indexes on first start.
 
 1. Render dashboard → **New → Blueprint**.
 2. Select the EverPages repository. Render reads `render.yaml`.
-3. Enter the `SECRET_KEY`, `MONGODB_URI` and `CORS_ORIGINS` values when asked.
+3. Enter the `SECRET_KEY`, `MONGODB_URI`, `CORS_ORIGINS` and
+   `CONTENT_ENCRYPTION_KEY` values when asked.
 
 ### Option B — Manual web service
 
@@ -85,6 +86,8 @@ The API creates the 12 collections and 44 indexes on first start.
 | `CORS_ORIGINS` | `https://your-app.vercel.app` (exact origin, no trailing slash) |
 | `SESSION_COOKIE_SECURE` | `true` |
 | `SESSION_COOKIE_SAMESITE` | `lax` (the Vercel rewrite makes the API same-origin) |
+| `CONTENT_ENCRYPTION_KEY` | 32-byte key: `python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"` |
+| `CONTENT_ENCRYPTION_KEY_ID` | `v1` |
 | `TRUSTED_PROXY_HOPS` | `1` (read the guest IP from the Render proxy only) |
 | `SCHEDULER_TOKEN` | output of `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `FRONTEND_BASE_URL` | `https://your-app.vercel.app` (used in email links) |
@@ -94,8 +97,22 @@ The API creates the 12 collections and 44 indexes on first start.
 Optional: `TURNSTILE_SECRET_KEY` turns on Cloudflare Turnstile for guest
 entries. Leave it empty to keep the check off.
 
-`APP_ENV=production` makes the API refuse to start without a real `SECRET_KEY`
-and without `SESSION_COOKIE_SECURE=true`.
+`APP_ENV=production` makes the API refuse to start without a real `SECRET_KEY`,
+without `SESSION_COOKIE_SECURE=true`, and without
+`CONTENT_ENCRYPTION_KEY`. Keep the content key in a password manager. If you
+lose it, capsule and letter text cannot be recovered.
+
+After the first deploy with the key, encrypt old plaintext rows once:
+
+```bash
+MONGODB_URI="..." CONTENT_ENCRYPTION_KEY="..." \
+  python scripts/migrate_encrypt_content.py --dry-run
+MONGODB_URI="..." CONTENT_ENCRYPTION_KEY="..." \
+  python scripts/migrate_encrypt_content.py
+```
+
+Run it from the repository root with the backend dependencies installed. It is
+safe to run twice and never deletes a record.
 
 4. Deploy. Then check:
 
@@ -169,8 +186,9 @@ time. Without the variable it answers 503.
 **Alternative: Render cron (may be a paid plan).** The blueprint keeps an
 optional, commented cron block. If you use it, the command is
 `python scripts/run_scheduler.py --once`, schedule `*/15 * * * *`, and it needs
-`MONGODB_URI`, `MONGODB_DB_NAME`, `SECRET_KEY`, `APP_ENV` and the SMTP values.
-The GitHub Actions route needs no database access.
+`MONGODB_URI`, `MONGODB_DB_NAME`, `SECRET_KEY`, `APP_ENV`, the SMTP values and
+`CONTENT_ENCRYPTION_KEY` plus `CONTENT_ENCRYPTION_KEY_ID` (it must decrypt
+letters). The GitHub Actions route needs no database access.
 
 **Local**: `backend/.venv/Scripts/python scripts/run_scheduler.py --once`.
 
@@ -269,6 +287,8 @@ combination.
 | `/connection` 404 after refresh | SPA rewrite missing | Keep `frontend/vercel.json` and the `frontend` root directory |
 | Verification email never arrives | No SMTP settings, or no `FRONTEND_BASE_URL` | Set `SMTP_HOST` and friends and check the spam folder; in development the API logs the token |
 | Letters stay `scheduled` forever | Cron job not running, or no SMTP | Run `scripts/run_scheduler.py --once`; check the cron logs and SMTP values |
+| API fails at startup with a content key error | Missing or invalid `CONTENT_ENCRYPTION_KEY` in production | Set a 32-byte base64 or hex key; do not change an existing key without re-encrypting |
+| Capsule or letter read returns 500 | Key id or key changed after encryption | Restore the matching key and key id |
 
 ---
 
@@ -287,13 +307,16 @@ created at API startup, so a new index needs one restart.
 
 - Rotate `SECRET_KEY` and the Atlas password if either leaks. Rotating
   `SECRET_KEY` does not log users out because sessions are database records.
+- Back up `CONTENT_ENCRYPTION_KEY` and its key id. Losing them loses capsule
+  and letter text. Do not rotate the key without re-encrypting first.
 - Keep Atlas network access as narrow as your hosting allows.
 - Set `APP_ENV=production`; it blocks the insecure development defaults.
 - Back up Atlas (M0 has no automatic backups; export with `mongodump`).
 - Login, register, reset and guest writes are rate limited in MongoDB.
 - Guest entries are plain text with a tiny Markdown subset. Raw HTML is
   stripped on the server and never rendered as HTML.
-- Capsule and letter text is access controlled, not encrypted. See
+- Capsule and letter text is encrypted with AES-256-GCM. Keep
+  `CONTENT_ENCRYPTION_KEY` outside the repository and backed up. See
   [SECURITY.md](SECURITY.md).
 - Atlas M0 has no automatic backups: use `scripts/backup_mongo.sh` or the
   PowerShell version.

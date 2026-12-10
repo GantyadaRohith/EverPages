@@ -5,21 +5,24 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CurrentUserDep, LetterServiceDep
+from app.core.encryption import ContentCipher
 from app.models.documents import FutureLetter
 from app.schemas.common import PaginationMeta
 from app.schemas.letter import LetterCreate, LetterListResponse, LetterPublic
+from app.services.content_crypto import letter_text
 from app.services.diary_service import pagination_meta
 
 router = APIRouter(prefix="/letters", tags=["Future letters"])
 
 
 def to_public(letter: FutureLetter) -> LetterPublic:
+    subject, body = letter_text(letter, ContentCipher.from_settings())
     return LetterPublic(
         id=str(letter.id),
         diary_id=str(letter.diary_id) if letter.diary_id else None,
         recipient_email=str(letter.recipient_email),
-        subject=letter.subject,
-        body=letter.body,
+        subject=subject,
+        body=body,
         deliver_at=letter.deliver_at,
         status=letter.status,
         created_at=letter.created_at,

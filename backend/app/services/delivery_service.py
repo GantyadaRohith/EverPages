@@ -7,11 +7,13 @@ import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
 
+from app.core.encryption import ContentCipher, ContentDecryptionError
 from app.models.documents import Notification
 from app.models.enums import LetterStatus, NotificationType
 from app.repositories.capsules import CapsuleRepository
 from app.repositories.letters import LetterRepository
 from app.repositories.notifications import NotificationRepository
+from app.services.content_crypto import letter_text
 from app.services.email_service import EmailSender
 
 logger = logging.getLogger(__name__)
@@ -58,18 +60,36 @@ class DeliveryService:
         moment = now or datetime.now(timezone.utc)
         due = await self._letters.find_due(moment, limit=self._batch_size)
 
+        cipher = ContentCipher.from_settings()
         for letter in due:
             if self._sender is None or letter.id is None:
                 # No provider: leave the letter scheduled so it can be sent later.
                 report.letters_skipped += 1
                 continue
             try:
+                subject, body = letter_text(letter, cipher)
                 await asyncio.to_thread(
                     self._sender.send,
                     to=str(letter.recipient_email),
-                    subject=letter.subject,
-                    body=letter.body,
+                    subject=subject,
+                    body=body,
                 )
+            except ContentDecryptionError:
+                # Keep the letter scheduled. A wrong key must not destroy a
+                # queued letter: fix the key and the next pass can send it.
+                logger.error(
+                    "letter text could not be decrypted",
+                    extra={"letter_id": str(letter.id)},
+                )
+                await self._letters.update_by_id(
+                    letter.id,
+                    {
+                        "last_error": "letter text could not be decrypted",
+                        "updated_at": moment,
+                    },
+                )
+                report.letters_failed += 1
+                continue
             except Exception as exc:
                 logger.error(
                     "letter delivery failed",

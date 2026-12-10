@@ -78,9 +78,10 @@ class Settings(BaseSettings):
     # -- Operations -------------------------------------------------------
     # Shared secret for POST /api/v1/internal/run-scheduler.
     scheduler_token: str | None = None
-    # Reserved for AES-GCM at rest. Capsule and letter text is access
-    # controlled, not encrypted, until this is implemented (see SECURITY.md).
+    # AES-256-GCM key for capsule and letter text at rest. 32 bytes as hex or
+    # base64. Required in production and staging; see docs/SECURITY.md.
     content_encryption_key: str | None = None
+    content_encryption_key_id: str = "v1"
 
     # -- Email (optional; letters stay scheduled without it) --------------
     # Public web address used in verification and reset links.

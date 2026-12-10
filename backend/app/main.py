@@ -12,6 +12,7 @@ from fastapi.responses import JSONResponse
 
 from app.api.v1.router import api_v1_router
 from app.core.config import settings
+from app.core.encryption import ensure_content_encryption_ready
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import setup_logging
 from app.database.indexes import init_indexes
@@ -26,6 +27,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 
     if settings.is_production and settings.secret_key.startswith("dev-only"):
         raise RuntimeError("SECRET_KEY must be set in production.")
+    ensure_content_encryption_ready(settings)
     if settings.is_production and not settings.email_configured:
         logger.warning(
             "SMTP is not configured in production; verification and reset links "

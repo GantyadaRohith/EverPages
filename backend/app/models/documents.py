@@ -9,7 +9,7 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any
 
-from pydantic import EmailStr, Field, field_validator
+from pydantic import EmailStr, Field, field_validator, model_validator
 
 from app.models.base import PyObjectId, TimestampedDocument, ensure_utc, utc_now
 from app.models.enums import (
@@ -137,21 +137,32 @@ class TimeCapsule(TimestampedDocument):
     owner_id: PyObjectId
     diary_id: PyObjectId
     title: str = Field(min_length=1, max_length=120)
-    # Sealed text: never returned before `unlock_at`.
-    content: str = Field(min_length=1, max_length=20_000)
+    # Sealed text: never returned before `unlock_at`. Old rows keep plaintext
+    # here; new rows store only `content_ciphertext`.
+    content: str | None = Field(default=None, min_length=1, max_length=20_000)
+    content_ciphertext: str | None = Field(default=None, max_length=120_000)
     unlock_at: datetime
     is_unlocked: bool = False
 
     def model_post_init(self, __context: Any) -> None:  # noqa: D401
         self.unlock_at = ensure_utc(self.unlock_at)
 
+    @model_validator(mode="after")
+    def _content_present(self) -> "TimeCapsule":
+        if not self.content and not self.content_ciphertext:
+            raise ValueError("A capsule needs content or content_ciphertext.")
+        return self
+
 
 class FutureLetter(TimestampedDocument):
     author_id: PyObjectId
     diary_id: PyObjectId | None = None
     recipient_email: EmailStr
-    subject: str = Field(min_length=1, max_length=160)
-    body: str = Field(min_length=1, max_length=20_000)
+    # Old rows keep plaintext; new rows store only the ciphertext fields.
+    subject: str | None = Field(default=None, min_length=1, max_length=160)
+    body: str | None = Field(default=None, min_length=1, max_length=20_000)
+    subject_ciphertext: str | None = Field(default=None, max_length=2_000)
+    body_ciphertext: str | None = Field(default=None, max_length=120_000)
     deliver_at: datetime
     status: LetterStatus = LetterStatus.SCHEDULED
     delivered_at: datetime | None = None
@@ -159,6 +170,14 @@ class FutureLetter(TimestampedDocument):
 
     def model_post_init(self, __context: Any) -> None:
         self.deliver_at = ensure_utc(self.deliver_at)
+
+    @model_validator(mode="after")
+    def _text_present(self) -> "FutureLetter":
+        if not self.subject and not self.subject_ciphertext:
+            raise ValueError("A letter needs subject or subject_ciphertext.")
+        if not self.body and not self.body_ciphertext:
+            raise ValueError("A letter needs body or body_ciphertext.")
+        return self
 
 
 class Notification(TimestampedDocument):

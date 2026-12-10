@@ -6,12 +6,16 @@ from datetime import datetime, timedelta, timezone
 
 import pytest
 
+from bson import ObjectId
+
+from app.core.encryption import ContentCipher
 from app.database.collections import CollectionName
 from app.models.documents import FutureLetter, TimeCapsule
 from app.models.enums import LetterStatus
 from app.repositories.capsules import CapsuleRepository
 from app.repositories.letters import LetterRepository
 from app.repositories.notifications import NotificationRepository
+from app.services.content_crypto import encrypt_letter_text
 from app.services.delivery_service import DeliveryService
 from app.utils.datetime import to_object_id
 
@@ -60,6 +64,29 @@ async def insert_letter(db_manager, deliver_at: datetime) -> FutureLetter:
     )
 
 
+async def insert_encrypted_letter(db_manager, deliver_at: datetime) -> FutureLetter:
+    document_id = ObjectId()
+    subject, body = encrypt_letter_text(
+        ContentCipher.from_settings(),
+        document_id,
+        "When the winter comes",
+        "I hope you are warm and well.",
+    )
+    repository = LetterRepository(db_manager.collection(CollectionName.FUTURE_LETTERS))
+    return await repository.insert(
+        FutureLetter(
+            id=document_id,
+            author_id=to_object_id("65f1c2a9b1a2c3d4e5f60718"),
+            recipient_email="friend@example.com",
+            subject=None,
+            body=None,
+            subject_ciphertext=subject,
+            body_ciphertext=body,
+            deliver_at=deliver_at,
+        )
+    )
+
+
 async def insert_capsule(db_manager, unlock_at: datetime) -> TimeCapsule:
     repository = CapsuleRepository(db_manager.collection(CollectionName.TIME_CAPSULES))
     return await repository.insert(
@@ -95,6 +122,56 @@ async def test_due_letter_is_sent_and_marked_delivered(clean_test_db, db_manager
     assert stored is not None
     assert stored["status"] == LetterStatus.DELIVERED
     assert stored["delivered_at"] is not None
+
+
+@pytest.mark.asyncio
+async def test_encrypted_letter_is_decrypted_for_delivery(clean_test_db, db_manager):
+    await insert_encrypted_letter(db_manager, past())
+    sender = RecordingSender()
+    service = build_service(db_manager, sender)
+
+    report = await service.process_due_letters()
+
+    assert report.letters_sent == 1
+    assert sender.calls[0]["subject"] == "When the winter comes"
+    assert sender.calls[0]["body"] == "I hope you are warm and well."
+
+
+@pytest.mark.asyncio
+async def test_wrong_key_leaves_letter_scheduled(clean_test_db, db_manager):
+    document_id = ObjectId()
+    wrong = ContentCipher.from_key(
+        "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA", "test-v1"
+    )
+    subject, body = encrypt_letter_text(
+        wrong, document_id, "A secret", "A secret body"
+    )
+    repository = LetterRepository(db_manager.collection(CollectionName.FUTURE_LETTERS))
+    letter = await repository.insert(
+        FutureLetter(
+            id=document_id,
+            author_id=to_object_id("65f1c2a9b1a2c3d4e5f60718"),
+            recipient_email="friend@example.com",
+            subject=None,
+            body=None,
+            subject_ciphertext=subject,
+            body_ciphertext=body,
+            deliver_at=past(),
+        )
+    )
+    sender = RecordingSender()
+    service = build_service(db_manager, sender)
+
+    report = await service.process_due_letters()
+
+    assert report.letters_failed == 1
+    assert sender.calls == []
+    stored = await db_manager.collection(CollectionName.FUTURE_LETTERS).find_one(
+        {"_id": letter.id}
+    )
+    assert stored is not None
+    assert stored["status"] == LetterStatus.SCHEDULED
+    assert stored["last_error"] == "letter text could not be decrypted"
 
 
 @pytest.mark.asyncio

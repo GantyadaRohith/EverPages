@@ -136,6 +136,14 @@ async def test_content_appears_after_the_unlock_date(client, clean_test_db, db_m
         )
     ).json()
 
+    stored = await db_manager.database["time_capsules"].find_one(
+        {"_id": ObjectId(created["id"])}
+    )
+    assert stored is not None
+    assert "content" not in stored
+    assert stored["content_ciphertext"].startswith("enc:v1:")
+    assert "braver" not in stored["content_ciphertext"]
+
     locked = await client.get(f"/api/v1/capsules/{created['id']}")
     assert locked.json()["is_locked"] is True
     assert locked.json()["content"] is None
@@ -150,6 +158,30 @@ async def test_content_appears_after_the_unlock_date(client, clean_test_db, db_m
     assert opened.status_code == 200
     assert opened.json()["is_locked"] is False
     assert opened.json()["content"] == "You were braver than you knew."
+
+
+@pytest.mark.asyncio
+async def test_legacy_plaintext_capsule_still_reads(client, clean_test_db, db_manager):
+    owner = await register(client, OWNER)
+    diary = await make_diary(client)
+    now = datetime.now(timezone.utc)
+    inserted = await db_manager.database["time_capsules"].insert_one(
+        {
+            "owner_id": ObjectId(owner["id"]),
+            "diary_id": ObjectId(diary["id"]),
+            "title": "Old plaintext note",
+            "content": "Written before encryption existed.",
+            "unlock_at": now - timedelta(minutes=1),
+            "is_unlocked": True,
+            "created_at": now - timedelta(days=30),
+            "updated_at": now - timedelta(days=30),
+        }
+    )
+
+    response = await client.get(f"/api/v1/capsules/{inserted.inserted_id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["content"] == "Written before encryption existed."
 
 
 @pytest.mark.asyncio

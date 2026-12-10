@@ -42,11 +42,14 @@ services:
         sync: false
       - key: SCHEDULER_TOKEN
         sync: false
-      # Optional: Cloudflare Turnstile and encryption key.
+      # Optional: Cloudflare Turnstile. The content key is required in
+      # production; see docs/SECURITY.md.
       - key: TURNSTILE_SECRET_KEY
         sync: false
       - key: CONTENT_ENCRYPTION_KEY
         sync: false
+      - key: CONTENT_ENCRYPTION_KEY_ID
+        value: v1
 
 # Optional Render cron job (may be a paid plan):
 #  - type: cron

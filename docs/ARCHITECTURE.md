@@ -81,6 +81,9 @@ existence. The owner is always allowed.
 ## Security decisions
 
 - Passwords: Argon2id via `argon2-cffi`, parameters from settings.
+- Capsule and letter text: AES-256-GCM with a key from the environment.
+  Ciphertext is bound to its collection, document and field with AAD. Old
+  plaintext rows stay readable until the migration runs.
 - Sessions: server-side records. The cookie carries a random token; MongoDB
   stores only its SHA-256 hash. A TTL index removes expired sessions.
 - Cookies: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`.
@@ -111,8 +114,9 @@ cookie credentials, timeouts and error envelopes.
 `scripts/run_scheduler.py` builds a `DeliveryService` and runs one pass (or a
 loop). A pass does two things:
 
-1. Sends scheduled letters whose `deliver_at` has passed. Without SMTP the
-   letter stays `scheduled`; a failed send sets `failed` and `last_error`.
+1. Sends scheduled letters whose `deliver_at` has passed. It decrypts the
+   subject and body first. Without SMTP the letter stays `scheduled`; a failed
+   send or a decryption failure sets `failed` and `last_error`.
 2. Unlocks capsules whose `unlock_at` has passed, once, and writes a
    notification for the owner.
 

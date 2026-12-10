@@ -5,6 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 
 import pytest
+from bson import ObjectId
 
 AUTHOR = {
     "email": "letter-author@example.com",
@@ -41,7 +42,7 @@ def letter_payload(**overrides):
 
 
 @pytest.mark.asyncio
-async def test_create_and_list_letters(client, clean_test_db):
+async def test_create_and_list_letters(client, clean_test_db, db_manager):
     await register(client, AUTHOR)
 
     created = await client.post("/api/v1/letters", json=letter_payload())
@@ -50,11 +51,48 @@ async def test_create_and_list_letters(client, clean_test_db):
     assert body["status"] == "scheduled"
     assert body["recipient_email"] == "friend@example.com"
     assert body["diary_id"] is None
+    assert body["subject"] == "When the winter comes"
+    assert body["body"] == "I hope you are warm and well."
+
+    stored = await db_manager.database["future_letters"].find_one(
+        {"_id": ObjectId(body["id"])}
+    )
+    assert stored is not None
+    assert "subject" not in stored and "body" not in stored
+    assert stored["subject_ciphertext"].startswith("enc:v1:")
+    assert stored["body_ciphertext"].startswith("enc:v1:")
+    assert "winter" not in stored["subject_ciphertext"]
 
     listed = await client.get("/api/v1/letters")
     assert listed.status_code == 200
     assert listed.json()["meta"]["total"] == 1
     assert listed.json()["data"][0]["subject"] == "When the winter comes"
+    assert listed.json()["data"][0]["body"] == "I hope you are warm and well."
+
+
+@pytest.mark.asyncio
+async def test_legacy_plaintext_letter_still_reads(client, clean_test_db, db_manager):
+    author = await register(client, AUTHOR)
+    now = datetime.now(timezone.utc)
+    inserted = await db_manager.database["future_letters"].insert_one(
+        {
+            "author_id": ObjectId(author["id"]),
+            "diary_id": None,
+            "recipient_email": "friend@example.com",
+            "subject": "Old plaintext subject",
+            "body": "Written before encryption existed.",
+            "deliver_at": now + timedelta(days=30),
+            "status": "scheduled",
+            "created_at": now - timedelta(days=30),
+            "updated_at": now - timedelta(days=30),
+        }
+    )
+
+    response = await client.get(f"/api/v1/letters/{inserted.inserted_id}")
+
+    assert response.status_code == 200, response.text
+    assert response.json()["subject"] == "Old plaintext subject"
+    assert response.json()["body"] == "Written before encryption existed."
 
 
 @pytest.mark.asyncio

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import os
 from collections.abc import AsyncIterator
 
@@ -15,6 +16,11 @@ os.environ.setdefault("APP_ENV", "test")
 os.environ.setdefault("MONGODB_DB_NAME", TEST_DB_NAME)
 os.environ.setdefault("MONGODB_SERVER_SELECTION_TIMEOUT_MS", "2000")
 os.environ.setdefault("LOG_LEVEL", "WARNING")
+os.environ.setdefault(
+    "CONTENT_ENCRYPTION_KEY",
+    base64.urlsafe_b64encode(b"test-content-key-32-bytes-long!!").decode("ascii"),
+)
+os.environ.setdefault("CONTENT_ENCRYPTION_KEY_ID", "test-v1")
 
 from app.core.config import get_settings  # noqa: E402
 from app.database.indexes import init_indexes  # noqa: E402

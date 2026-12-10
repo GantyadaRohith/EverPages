@@ -4,8 +4,12 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
+from bson import ObjectId
+
+from app.core.encryption import ContentCipher
 from app.core.exceptions import NotFoundError, ValidationError
 from app.models.documents import Diary, TimeCapsule, User
+from app.services.content_crypto import encrypt_capsule_content
 from app.repositories.capsules import CapsuleRepository
 from app.schemas.capsule import CapsuleCreate
 from app.services.diary_service import DEFAULT_PER_PAGE, clamp_pagination
@@ -30,11 +34,17 @@ class CapsuleService:
     ) -> TimeCapsule:
         if diary.owner_id != owner.id:
             raise NotFoundError("Diary not found.")
+        document_id = ObjectId()
+        cipher = ContentCipher.from_settings()
         capsule = TimeCapsule(
+            id=document_id,
             owner_id=owner.id,
             diary_id=diary.id,
             title=payload.title,
-            content=payload.content,
+            content=None,
+            content_ciphertext=encrypt_capsule_content(
+                cipher, document_id, payload.content
+            ),
             unlock_at=ensure_future(payload.unlock_at, field="unlock date"),
         )
         return await self._capsules.insert(capsule)

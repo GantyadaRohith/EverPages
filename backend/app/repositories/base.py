@@ -65,7 +65,13 @@ class BaseRepository(Generic[ModelT]):
     # -- writes -----------------------------------------------------------
     async def insert(self, document: ModelT) -> ModelT:
         payload = document.to_document()
-        payload.pop("_id", None)
+        # A service may pre-generate the id so it can bind encrypted content
+        # to that id before the insert. The serializer may turn it into a
+        # string, so store it as an ObjectId again.
+        if document.id is None:
+            payload.pop("_id", None)
+        else:
+            payload["_id"] = ObjectId(str(document.id))
         result = await self._collection.insert_one(payload)
         document.id = result.inserted_id
         return document

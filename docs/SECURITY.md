@@ -58,17 +58,29 @@
 token is compared in constant time to `SCHEDULER_TOKEN`. Without the variable
 the endpoint answers 503.
 
-## Content at rest — known limitation
+## Content at rest
 
-Capsule and future-letter text is **access controlled, not encrypted**. The API
-never returns sealed text before its unlock or delivery path, but a person with
-direct database access can read it. Photo, audio and letter content encryption
-is deferred. `CONTENT_ENCRYPTION_KEY` is reserved for a future AES-GCM
-implementation and does not encrypt anything today.
-
-Before you store truly sensitive text, either accept this limit or add AES-GCM
-with a key outside the database, plus a migration that encrypts existing
-plaintext and a key-rotation plan.
+- Capsule `content` and letter `subject` and `body` use AES-256-GCM.
+  Ciphertext lives in `content_ciphertext`, `subject_ciphertext` and
+  `body_ciphertext`. The title, recipient address and dates stay plaintext so
+  lists and delivery can work.
+- `CONTENT_ENCRYPTION_KEY` is 32 bytes as base64 or hex. It lives only in the
+  environment, never in MongoDB or the repository. Back it up in a password
+  manager. If the key is lost, the encrypted text cannot be recovered.
+- Each stored value is `enc:v1:<key-id>:<base64(nonce || ciphertext || tag)>`.
+  AAD binds the value to its collection, document id, field and key id, so a
+  ciphertext copied to another record or field fails authentication.
+- Production and staging refuse to start without a valid key. Development and
+  test use a warning key derived from `SECRET_KEY`; that key is not for real
+  data.
+- New writes are encrypted. Old plaintext rows stay readable through the safe
+  fallback. Run `scripts/migrate_encrypt_content.py --dry-run` and then
+  `scripts/migrate_encrypt_content.py` to encrypt them in place. The migration
+  is idempotent and does not unset plaintext unless the new ciphertext
+  decrypts to the same text.
+- The key id is stored in each envelope to detect a wrong key. This build has
+  one active key. A key rotation needs a planned re-encryption while the old
+  key is still available; do not change or delete the key before that.
 
 ## Backups
 

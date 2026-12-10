@@ -1,8 +1,8 @@
 # EverPages — Development Status
 
 **Last updated:** 2026-12-10
-**Current milestone:** Milestone 7 — notifications and account completion
-**Next milestone:** encryption at rest, CSRF tokens, real deployment
+**Current milestone:** Milestone 8 — AES-GCM encryption at rest
+**Next milestone:** CSRF tokens, real deployment and email delivery
 
 ## Milestone 1 — foundation (complete)
 
@@ -82,7 +82,7 @@
 - [x] Login, register and reset rate limits; generic errors
 - [x] Verification and reset tokens log only in development and test
 - [x] SMTP startup warning in production; unverified accounts cannot schedule letters
-- [x] `docs/SECURITY.md` states that content is access controlled, not encrypted
+- [x] `docs/SECURITY.md` documents the content access rules
 - [x] `mongodump` backup and restore scripts for bash and PowerShell
 - [x] Migration script with `--dry-run` and no deletions
 
@@ -102,11 +102,24 @@
 - [x] 360 px phone check of notifications, forgot, reset and verify screens;
       fixed the header overflow found there
 
+## Milestone 8 — encryption at rest (complete)
+
+- [x] AES-256-GCM for capsule content and letter subject/body
+- [x] 32-byte key from `CONTENT_ENCRYPTION_KEY`, never stored in MongoDB
+- [x] Versioned envelope with key id and AAD bound to collection, document and field
+- [x] New writes store only ciphertext; titles, addresses and dates stay usable
+- [x] Existing plaintext rows stay readable through a safe fallback
+- [x] Idempotent `scripts/migrate_encrypt_content.py` with `--dry-run` and a
+      decrypt-back check before it unsets plaintext
+- [x] Delivery decrypts only after a due letter is selected
+- [x] Production and staging refuse to start without a valid key
+- [x] Dev/test use a warning key derived from `SECRET_KEY`
+
 ## Test results
 
 | Suite | Command | Before | After |
 | --- | --- | --- | --- |
-| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 92 passed |
+| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 103 passed |
 | Frontend | `cd frontend && npm test` | 16 passed (5 files) | 28 passed (8 files) |
 | Frontend typecheck | `npx tsc -b` | clean | clean |
 | Frontend build | `npm run build` | success | success |
@@ -118,13 +131,14 @@
 - QR codes and Open Graph route
 - Reading modes and an admin area
 - CSRF tokens for cookie-authenticated writes
-- AES-GCM encryption at rest for capsules and letters
 - Real SMTP provider and a live delivery test
 - Deploy to Vercel, Render and Atlas, then run the post-deploy checklist
 
 ## Known issues
 
-- Capsule and future-letter text is not encrypted at rest.
+- One content key is active at a time. Key rotation needs a planned
+  re-encryption while the old key is still available.
+- Photo and audio content is not encrypted.
 - A failed letter is not retried automatically.
 - `SameSite=None` remains a documented fallback; the Vercel rewrite is the
   recommended path.
@@ -135,7 +149,8 @@
 ## Dependencies
 
 Runtime: `fastapi`, `uvicorn[standard]`, `pydantic`, `pydantic-settings`,
-`email-validator`, `pymongo` (async), `dnspython`, `argon2-cffi`, `httpx`.
+`email-validator`, `pymongo` (async), `dnspython`, `argon2-cffi`,
+`cryptography`, `httpx`.
 
 Development: `pytest`, `pytest-asyncio`, `httpx`, `vitest`, Testing Library,
 `jsdom`, TypeScript, Tailwind, PostCSS, Autoprefixer.
@@ -145,8 +160,8 @@ Turnstile. Hosting targets: Vercel, Render, GitHub Actions.
 
 ## Next recommended actions
 
-1. Add AES-GCM encryption for capsule and letter text.
-2. Add CSRF tokens for cookie-authenticated writes.
+1. Add CSRF tokens for cookie-authenticated writes.
+2. Set the content key and run the encryption migration on the real database.
 3. Configure SMTP and test one real letter.
 4. Deploy and walk the post-deploy checklist, including WhatsApp and iPhone.
 5. Add photo and audio uploads.

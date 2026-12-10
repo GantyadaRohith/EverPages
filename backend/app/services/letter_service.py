@@ -2,7 +2,10 @@
 
 from __future__ import annotations
 
+from bson import ObjectId
+
 from app.core.config import settings
+from app.core.encryption import ContentCipher
 from app.core.exceptions import NotFoundError, PermissionDeniedError, ValidationError
 from app.models.documents import FutureLetter, User
 from app.models.enums import LetterStatus
@@ -10,6 +13,7 @@ from app.repositories.diaries import DiaryRepository
 from app.repositories.letters import LetterRepository
 from app.schemas.letter import LetterCreate
 from app.services.capsule_service import ensure_future
+from app.services.content_crypto import encrypt_letter_text
 from app.services.diary_service import DEFAULT_PER_PAGE, clamp_pagination
 
 
@@ -34,12 +38,20 @@ class LetterService:
                 raise NotFoundError("Diary not found.")
             diary_id = diary.id
 
+        document_id = ObjectId()
+        cipher = ContentCipher.from_settings()
+        subject_ciphertext, body_ciphertext = encrypt_letter_text(
+            cipher, document_id, payload.subject, payload.body
+        )
         letter = FutureLetter(
+            id=document_id,
             author_id=author.id,
             diary_id=diary_id,
             recipient_email=str(payload.recipient_email).strip().lower(),
-            subject=payload.subject,
-            body=payload.body,
+            subject=None,
+            body=None,
+            subject_ciphertext=subject_ciphertext,
+            body_ciphertext=body_ciphertext,
             deliver_at=ensure_future(payload.deliver_at, field="delivery date"),
             status=LetterStatus.SCHEDULED,
         )

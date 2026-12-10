@@ -5,10 +5,12 @@ from __future__ import annotations
 from fastapi import APIRouter, Query, Response, status
 
 from app.api.deps import CapsuleServiceDep, CurrentUserDep, DiaryServiceDep
+from app.core.encryption import ContentCipher
 from app.models.documents import TimeCapsule
 from app.schemas.capsule import CapsuleCreate, CapsuleListResponse, CapsulePublic
 from app.schemas.common import PaginationMeta
 from app.services.capsule_service import is_open
+from app.services.content_crypto import capsule_content
 from app.services.diary_service import pagination_meta
 
 router = APIRouter(prefix="/capsules", tags=["Time capsules"])
@@ -22,7 +24,11 @@ def to_public(capsule: TimeCapsule, *, reveal: bool) -> CapsulePublic:
         title=capsule.title,
         unlock_at=capsule.unlock_at,
         is_locked=not open_now,
-        content=capsule.content if (reveal and open_now) else None,
+        content=(
+            capsule_content(capsule, ContentCipher.from_settings())
+            if (reveal and open_now)
+            else None
+        ),
         created_at=capsule.created_at,
     )
 

@@ -4,12 +4,13 @@ A digital slam book and memory preservation platform. People collect the words
 their friends wrote for them, seal memories in time capsules, and send letters
 to the future.
 
-This repository contains **Milestones 1 to 6**: foundation, authentication,
-diaries, time capsules and future letters, the keepsake screens, and the public
-guest flow with deployment hardening. Everything that exists is real: async
-FastAPI, async MongoDB, Argon2id accounts, cookie sessions, indexes, a warm
-paper design system, guest books that need no account, rate limits, sealed
-capsules and scheduled delivery.
+This repository contains **Milestones 1 to 8**: foundation, authentication,
+diaries, time capsules and future letters, the keepsake screens, the public
+guest flow with deployment hardening, notifications and account recovery, and
+AES-GCM encryption at rest. Everything that exists is real: async FastAPI,
+async MongoDB, Argon2id accounts, cookie sessions, indexes, a warm paper design
+system, guest books that need no account, rate limits, sealed capsules and
+scheduled delivery.
 
 Deployment steps for Vercel, Render and Atlas are in
 [docs/DEPLOYMENT.md](docs/DEPLOYMENT.md).
@@ -19,6 +20,7 @@ Deployment steps for Vercel, Render and Atlas are in
 - React 18 + TypeScript + Vite, Tailwind CSS, shadcn/ui primitives, Framer Motion
 - FastAPI + Pydantic v2 + PyMongo Async (`AsyncMongoClient`) + MongoDB
 - Argon2id password hashing, HTTP-only cookie sessions
+- AES-256-GCM encryption for capsule and letter text at rest
 - Pytest (backend), Vitest + Testing Library (frontend)
 
 No Docker. No SQL. No Motor.
@@ -133,7 +135,8 @@ Atlas URLs need DNS SRV lookups. `dnspython` is listed in `requirements.txt`.
 | `CONTRIBUTION_META_RETENTION_DAYS` | abuse metadata lifetime | 90 |
 | `TURNSTILE_SECRET_KEY` | optional Cloudflare Turnstile | unset (off) |
 | `SCHEDULER_TOKEN` | secret for the scheduler endpoint | unset (disabled) |
-| `CONTENT_ENCRYPTION_KEY` | reserved for future encryption | unset |
+| `CONTENT_ENCRYPTION_KEY` | 32-byte AES key for capsule/letter text (required in production) | unset in development |
+| `CONTENT_ENCRYPTION_KEY_ID` | label stored in each ciphertext envelope | v1 |
 | `ARGON2_*` | hashing cost parameters | tuned defaults |
 | `MONGODB_URI` | connection string | mongodb://127.0.0.1:27017 |
 | `MONGODB_DB_NAME` | database name | everpages |
@@ -223,9 +226,12 @@ Password-protected books return 401 with only the title and
 | POST | `/api/v1/notifications/read-all` | Mark every notification read |
 | DELETE | `/api/v1/notifications/{id}` | Delete one notification |
 
-Capsule content is stored but never returned before `unlock_at`. Future letters
-are stored and listable; email delivery needs SMTP settings, so without them
-the status stays `scheduled`. The API rejects past unlock and delivery dates.
+Capsule content and letter subject/body are encrypted with AES-256-GCM before
+they reach MongoDB. Capsule content is never returned before `unlock_at`.
+Future letters are stored and listable; email delivery needs SMTP settings, so
+without them the status stays `scheduled`. The API rejects past unlock and
+delivery dates. Old plaintext rows keep working until you run the encryption
+migration.
 
 Client pages: `/capsules` and `/letters`. A scheduled job sends due letters and
 unlocks due capsules (and writes a notification):
@@ -240,6 +246,10 @@ backend/.venv/Scripts/python scripts/run_scheduler.py --once
 # One-time guest-flow migration (safe to run twice; --dry-run writes nothing)
 backend/.venv/Scripts/python scripts/migrate_guest_contributions.py --dry-run
 backend/.venv/Scripts/python scripts/migrate_guest_contributions.py
+
+# Encrypt existing capsule and letter text (set CONTENT_ENCRYPTION_KEY first)
+backend/.venv/Scripts/python scripts/migrate_encrypt_content.py --dry-run
+backend/.venv/Scripts/python scripts/migrate_encrypt_content.py
 
 # Backend (uses the everpages_test database; skips DB tests if MongoDB is down)
 cd backend && ./.venv/Scripts/python -m pytest
