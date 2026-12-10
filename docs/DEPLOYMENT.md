@@ -88,6 +88,7 @@ The API creates the 12 collections and 44 indexes on first start.
 | `SESSION_COOKIE_SAMESITE` | `lax` (the Vercel rewrite makes the API same-origin) |
 | `CONTENT_ENCRYPTION_KEY` | 32-byte key: `python -c "import base64,secrets; print(base64.urlsafe_b64encode(secrets.token_bytes(32)).decode())"` |
 | `CONTENT_ENCRYPTION_KEY_ID` | `v1` |
+| `CONTENT_ENCRYPTION_OLD_KEYS` | only during a rotation; JSON map of old id to old key |
 | `TRUSTED_PROXY_HOPS` | `1` (read the guest IP from the Render proxy only) |
 | `SCHEDULER_TOKEN` | output of `python -c "import secrets; print(secrets.token_urlsafe(32))"` |
 | `FRONTEND_BASE_URL` | `https://your-app.vercel.app` (used in email links) |
@@ -113,6 +114,34 @@ MONGODB_URI="..." CONTENT_ENCRYPTION_KEY="..." \
 
 Run it from the repository root with the backend dependencies installed. It is
 safe to run twice and never deletes a record.
+
+### Rotating the content key
+
+Use this when you replace `CONTENT_ENCRYPTION_KEY`. Do not remove the old key
+until the migration finishes.
+
+1. Generate a new key and choose a new id, for example `v2`.
+2. In Render, set `CONTENT_ENCRYPTION_KEY` to the new key,
+   `CONTENT_ENCRYPTION_KEY_ID=v2`, and keep the old key in
+   `CONTENT_ENCRYPTION_OLD_KEYS={"v1":"<old-key>"}`. Deploy.
+3. Open an existing capsule and letter. Old values must still read.
+4. Run the migration twice, first as a dry run:
+
+   ```bash
+   MONGODB_URI="..." CONTENT_ENCRYPTION_KEY="<new>" \
+     CONTENT_ENCRYPTION_KEY_ID=v2 \
+     CONTENT_ENCRYPTION_OLD_KEYS='{"v1":"<old>"}' \
+     python scripts/migrate_encrypt_content.py --dry-run
+   ```
+
+   Then run it without `--dry-run`.
+5. Run the dry run again. It must report zero re-encrypted rows and zero
+   failures.
+6. Remove `CONTENT_ENCRYPTION_OLD_KEYS` and redeploy. Archive the old key.
+   Keep it while old backups still contain `v1` ciphertext.
+
+If you need to roll back, make the old key active again and add the new key to
+the old-key map. Otherwise values written after the rotation cannot open.
 
 4. Deploy. Then check:
 
@@ -287,8 +316,8 @@ combination.
 | `/connection` 404 after refresh | SPA rewrite missing | Keep `frontend/vercel.json` and the `frontend` root directory |
 | Verification email never arrives | No SMTP settings, or no `FRONTEND_BASE_URL` | Set `SMTP_HOST` and friends and check the spam folder; in development the API logs the token |
 | Letters stay `scheduled` forever | Cron job not running, or no SMTP | Run `scripts/run_scheduler.py --once`; check the cron logs and SMTP values |
-| API fails at startup with a content key error | Missing or invalid `CONTENT_ENCRYPTION_KEY` in production | Set a 32-byte base64 or hex key; do not change an existing key without re-encrypting |
-| Capsule or letter read returns 500 | Key id or key changed after encryption | Restore the matching key and key id |
+| API fails at startup with a content key error | Missing or invalid `CONTENT_ENCRYPTION_KEY` in production | Set a 32-byte base64 or hex key; use the rotation steps to replace an existing key |
+| Capsule or letter read returns 500 | Key id or key changed after encryption | Restore the matching key and key id, or add the old key to `CONTENT_ENCRYPTION_OLD_KEYS` |
 
 ---
 
@@ -308,7 +337,8 @@ created at API startup, so a new index needs one restart.
 - Rotate `SECRET_KEY` and the Atlas password if either leaks. Rotating
   `SECRET_KEY` does not log users out because sessions are database records.
 - Back up `CONTENT_ENCRYPTION_KEY` and its key id. Losing them loses capsule
-  and letter text. Do not rotate the key without re-encrypting first.
+  and letter text. To rotate, keep the old key in
+  `CONTENT_ENCRYPTION_OLD_KEYS`, re-encrypt, then remove it.
 - Keep Atlas network access as narrow as your hosting allows.
 - Set `APP_ENV=production`; it blocks the insecure development defaults.
 - Back up Atlas (M0 has no automatic backups; export with `mongodump`).

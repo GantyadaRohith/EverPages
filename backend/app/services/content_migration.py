@@ -13,7 +13,11 @@ from typing import Any
 
 from pymongo.asynchronous.database import AsyncDatabase
 
-from app.core.encryption import ContentCipher, ContentDecryptionError
+from app.core.encryption import (
+    ContentCipher,
+    ContentDecryptionError,
+    envelope_key_id,
+)
 from app.database.collections import CollectionName
 from app.services.content_crypto import (
     CAPSULE_COLLECTION,
@@ -29,6 +33,8 @@ logger = logging.getLogger(__name__)
 class ContentMigrationReport:
     capsules_encrypted: int = 0
     letters_encrypted: int = 0
+    capsules_reencrypted: int = 0
+    letters_reencrypted: int = 0
     already_encrypted: int = 0
     failed: list[str] = field(default_factory=list)
 
@@ -36,9 +42,148 @@ class ContentMigrationReport:
         return {
             "capsules_encrypted": self.capsules_encrypted,
             "letters_encrypted": self.letters_encrypted,
+            "capsules_reencrypted": self.capsules_reencrypted,
+            "letters_reencrypted": self.letters_reencrypted,
             "already_encrypted": self.already_encrypted,
             "failed": len(self.failed),
         }
+
+
+async def reencrypt_existing_content(
+    db: AsyncDatabase[Any],
+    cipher: ContentCipher,
+    *,
+    dry_run: bool = False,
+    report: ContentMigrationReport | None = None,
+) -> ContentMigrationReport:
+    """Move ciphertext from old keys to the active key.
+
+    Old keys must still be in CONTENT_ENCRYPTION_OLD_KEYS. The active key and
+    id are used for every new value. A row is skipped when it already uses the
+    active key. Updates compare the old ciphertext first, so a concurrent write
+    is not overwritten.
+    """
+    result = report or ContentMigrationReport()
+    active = cipher.key_id
+
+    capsules = db[CAPSULE_COLLECTION]
+    async for document in capsules.find({"content_ciphertext": {"$exists": True}}):
+        document_id = str(document["_id"])
+        stored = document.get("content_ciphertext")
+        if not isinstance(stored, str):
+            result.failed.append(f"capsule:{document_id}:invalid-ciphertext")
+            continue
+        key_id = envelope_key_id(stored)
+        if key_id == active:
+            continue
+        if key_id is None or key_id not in cipher.old_key_ids:
+            result.failed.append(f"capsule:{document_id}:unknown-key")
+            continue
+        try:
+            plaintext = cipher.decrypt(
+                stored,
+                collection=CAPSULE_COLLECTION,
+                document_id=document_id,
+                field="content",
+            )
+            updated = cipher.encrypt(
+                plaintext,
+                collection=CAPSULE_COLLECTION,
+                document_id=document_id,
+                field="content",
+            )
+            _verify(
+                updated,
+                plaintext,
+                collection=CAPSULE_COLLECTION,
+                document_id=document_id,
+                field="content",
+                cipher=cipher,
+            )
+            if not dry_run:
+                write = await capsules.update_one(
+                    {"_id": document["_id"], "content_ciphertext": stored},
+                    {"$set": {"content_ciphertext": updated}},
+                )
+                if write.modified_count != 1:
+                    result.failed.append(f"capsule:{document_id}:conflict")
+                    continue
+            result.capsules_reencrypted += 1
+        except Exception as exc:
+            logger.error(
+                "capsule content re-encryption failed",
+                extra={"capsule_id": document_id, "error": str(exc)},
+            )
+            result.failed.append(f"capsule:{document_id}")
+
+    letters = db[LETTER_COLLECTION]
+    async for document in letters.find(
+        {
+            "$or": [
+                {"subject_ciphertext": {"$exists": True}},
+                {"body_ciphertext": {"$exists": True}},
+            ]
+        }
+    ):
+        document_id = str(document["_id"])
+        changes: dict[str, str] = {}
+        try:
+            for field in ("subject", "body"):
+                key = f"{field}_ciphertext"
+                stored = document.get(key)
+                if stored is None:
+                    continue
+                if not isinstance(stored, str):
+                    raise ContentDecryptionError(f"{key} is not a string")
+                key_id = envelope_key_id(stored)
+                if key_id == active:
+                    continue
+                if key_id is None or key_id not in cipher.old_key_ids:
+                    raise ContentDecryptionError(f"{key} uses an unknown key id")
+                plaintext = cipher.decrypt(
+                    stored,
+                    collection=LETTER_COLLECTION,
+                    document_id=document_id,
+                    field=field,
+                )
+                updated = cipher.encrypt(
+                    plaintext,
+                    collection=LETTER_COLLECTION,
+                    document_id=document_id,
+                    field=field,
+                )
+                _verify(
+                    updated,
+                    plaintext,
+                    collection=LETTER_COLLECTION,
+                    document_id=document_id,
+                    field=field,
+                    cipher=cipher,
+                )
+                changes[key] = updated
+            if not changes:
+                continue
+            if not dry_run:
+                filters: dict[str, Any] = {"_id": document["_id"]}
+                for field in ("subject", "body"):
+                    old_key = f"{field}_ciphertext"
+                    if old_key in changes:
+                        filters[old_key] = document[old_key]
+                write = await letters.update_one(
+                    filters, {"$set": changes}
+                )
+                if write.modified_count != 1:
+                    result.failed.append(f"letter:{document_id}:conflict")
+                    continue
+            result.letters_reencrypted += 1
+        except Exception as exc:
+            logger.error(
+                "letter content re-encryption failed",
+                extra={"letter_id": document_id, "error": str(exc)},
+            )
+            result.failed.append(f"letter:{document_id}")
+
+    return result
 
 
 def _verify(value: str, plaintext: str, *, collection: str, document_id: str, field: str, cipher: ContentCipher) -> None:
@@ -50,10 +195,14 @@ def _verify(value: str, plaintext: str, *, collection: str, document_id: str, fi
 
 
 async def encrypt_existing_content(
-    db: AsyncDatabase[Any], cipher: ContentCipher, *, dry_run: bool = False
+    db: AsyncDatabase[Any],
+    cipher: ContentCipher,
+    *,
+    dry_run: bool = False,
+    report: ContentMigrationReport | None = None,
 ) -> ContentMigrationReport:
     """Encrypt plaintext capsule and letter fields. Safe to run many times."""
-    report = ContentMigrationReport()
+    report = report or ContentMigrationReport()
 
     capsules = db[CAPSULE_COLLECTION]
     async for document in capsules.find({"content": {"$exists": True}}):

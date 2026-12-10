@@ -15,6 +15,7 @@ import base64
 import binascii
 import hashlib
 import hmac
+import json
 import logging
 import os
 import re
@@ -75,6 +76,45 @@ def parse_content_key(value: str) -> bytes:
     return key
 
 
+def parse_old_keys(value: str | None) -> dict[str, bytes]:
+    """Parse CONTENT_ENCRYPTION_OLD_KEYS, a JSON object of key id to key."""
+    if not value or not value.strip():
+        return {}
+    try:
+        parsed = json.loads(value)
+    except json.JSONDecodeError as exc:
+        raise ContentEncryptionError(
+            "CONTENT_ENCRYPTION_OLD_KEYS must be a JSON object of key id to key."
+        ) from exc
+    if not isinstance(parsed, dict):
+        raise ContentEncryptionError(
+            "CONTENT_ENCRYPTION_OLD_KEYS must be a JSON object of key id to key."
+        )
+    old_keys: dict[str, bytes] = {}
+    for raw_id, raw_key in parsed.items():
+        key_id = str(raw_id)
+        if not _KEY_ID_PATTERN.match(key_id):
+            raise ContentEncryptionError(
+                "Each old key id must be 1-32 letters, digits, _ or -."
+            )
+        if not isinstance(raw_key, str):
+            raise ContentEncryptionError(
+                "Each old content key must be a string."
+            )
+        old_keys[key_id] = parse_content_key(raw_key)
+    return old_keys
+
+
+def envelope_key_id(value: str) -> str | None:
+    """Return the key id from an envelope, or None if it is not encrypted."""
+    if not value.startswith(ENVELOPE_PREFIX):
+        return None
+    parts = value.split(":", 3)
+    if len(parts) != 4 or parts[1] != "v1":
+        return None
+    return parts[2]
+
+
 def _resolve_key(config: Settings) -> bytes:
     if config.content_encryption_key:
         return parse_content_key(config.content_encryption_key)
@@ -90,30 +130,61 @@ def _resolve_key(config: Settings) -> bytes:
 
 
 class ContentCipher:
-    """Encrypt and decrypt one field with AES-256-GCM."""
+    """Encrypt with one active key and decrypt with active or old keys."""
 
-    def __init__(self, key: bytes, key_id: str) -> None:
+    def __init__(
+        self, key: bytes, key_id: str, old_keys: dict[str, bytes] | None = None
+    ) -> None:
         if len(key) != KEY_BYTES:
             raise ContentEncryptionError("The content key must be 32 bytes.")
         if not _KEY_ID_PATTERN.match(key_id):
             raise ContentEncryptionError(
                 "CONTENT_ENCRYPTION_KEY_ID must be 1-32 letters, digits, _ or -."
             )
-        self._key = key
+        ring = {key_id: key}
+        for old_id, old_key in (old_keys or {}).items():
+            if not _KEY_ID_PATTERN.match(old_id):
+                raise ContentEncryptionError(
+                    "Each old key id must be 1-32 letters, digits, _ or -."
+                )
+            if len(old_key) != KEY_BYTES:
+                raise ContentEncryptionError("Each old content key must be 32 bytes.")
+            if old_id == key_id and old_key != key:
+                raise ContentEncryptionError(
+                    "An old key cannot reuse the active key id with another value."
+                )
+            ring[old_id] = old_key
+        self._keys = ring
         self.key_id = key_id
+        self.old_key_ids = tuple(sorted(set(ring) - {key_id}))
 
     @classmethod
     def from_settings(cls, config: Settings | None = None) -> "ContentCipher":
         active = config or settings
-        return cls(_resolve_key(active), active.content_encryption_key_id)
+        return cls(
+            _resolve_key(active),
+            active.content_encryption_key_id,
+            parse_old_keys(active.content_encryption_old_keys),
+        )
 
     @classmethod
-    def from_key(cls, value: str, key_id: str = "v1") -> "ContentCipher":
-        return cls(parse_content_key(value), key_id)
+    def from_key(
+        cls,
+        value: str,
+        key_id: str = "v1",
+        old_keys: dict[str, str] | None = None,
+    ) -> "ContentCipher":
+        decoded_old = {
+            old_id: parse_content_key(old_value)
+            for old_id, old_value in (old_keys or {}).items()
+        }
+        return cls(parse_content_key(value), key_id, decoded_old)
 
-    def _aad(self, collection: str, document_id: str, field: str) -> bytes:
+    def _aad(
+        self, collection: str, document_id: str, field: str, key_id: str
+    ) -> bytes:
         return (
-            f"everpages|content|v1|{collection}|{document_id}|{field}|{self.key_id}"
+            f"everpages|content|v1|{collection}|{document_id}|{field}|{key_id}"
         ).encode("utf-8")
 
     def encrypt(
@@ -122,8 +193,10 @@ class ContentCipher:
         if not plaintext:
             raise ContentEncryptionError("Refusing to encrypt empty content.")
         nonce = os.urandom(NONCE_BYTES)
-        ciphertext = AESGCM(self._key).encrypt(
-            nonce, plaintext.encode("utf-8"), self._aad(collection, document_id, field)
+        ciphertext = AESGCM(self._keys[self.key_id]).encrypt(
+            nonce,
+            plaintext.encode("utf-8"),
+            self._aad(collection, document_id, field, self.key_id),
         )
         return f"{ENVELOPE_PREFIX}{self.key_id}:{_b64encode(nonce + ciphertext)}"
 
@@ -138,9 +211,10 @@ class ContentCipher:
         _, version, key_id, payload = parts
         if version != "v1":
             raise ContentDecryptionError("Stored content uses an unknown version.")
-        if key_id != self.key_id:
+        key = self._keys.get(key_id)
+        if key is None:
             raise ContentDecryptionError(
-                "Stored content uses a different encryption key id."
+                "Stored content uses an encryption key id that is not configured."
             )
         try:
             raw = _b64decode(payload)
@@ -150,10 +224,10 @@ class ContentCipher:
             raise ContentDecryptionError("Stored content is too short.")
         nonce, ciphertext = raw[:NONCE_BYTES], raw[NONCE_BYTES:]
         try:
-            plaintext = AESGCM(self._key).decrypt(
+            plaintext = AESGCM(key).decrypt(
                 nonce,
                 ciphertext,
-                self._aad(collection, document_id, field),
+                self._aad(collection, document_id, field, key_id),
             )
         except InvalidTag as exc:
             raise ContentDecryptionError(
@@ -168,7 +242,11 @@ def ensure_content_encryption_ready(config: Settings | None = None) -> ContentCi
     cipher = ContentCipher.from_settings(active)
     if active.content_encryption_key:
         logger.info(
-            "content encryption ready", extra={"key_id": cipher.key_id}
+            "content encryption ready",
+            extra={
+                "key_id": cipher.key_id,
+                "old_key_ids": list(cipher.old_key_ids),
+            },
         )
     else:
         logger.warning(

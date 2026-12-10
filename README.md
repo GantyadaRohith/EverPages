@@ -137,6 +137,7 @@ Atlas URLs need DNS SRV lookups. `dnspython` is listed in `requirements.txt`.
 | `SCHEDULER_TOKEN` | secret for the scheduler endpoint | unset (disabled) |
 | `CONTENT_ENCRYPTION_KEY` | 32-byte AES key for capsule/letter text (required in production) | unset in development |
 | `CONTENT_ENCRYPTION_KEY_ID` | label stored in each ciphertext envelope | v1 |
+| `CONTENT_ENCRYPTION_OLD_KEYS` | JSON map of old key ids to keys, only during rotation | unset |
 | `ARGON2_*` | hashing cost parameters | tuned defaults |
 | `MONGODB_URI` | connection string | mongodb://127.0.0.1:27017 |
 | `MONGODB_DB_NAME` | database name | everpages |
@@ -231,7 +232,9 @@ they reach MongoDB. Capsule content is never returned before `unlock_at`.
 Future letters are stored and listable; email delivery needs SMTP settings, so
 without them the status stays `scheduled`. The API rejects past unlock and
 delivery dates. Old plaintext rows keep working until you run the encryption
-migration.
+migration. During a key rotation, new writes use the active key and old keys
+in `CONTENT_ENCRYPTION_OLD_KEYS` still open old values. The migration then
+re-encrypts them. See [docs/SECURITY.md](docs/SECURITY.md).
 
 Client pages: `/capsules` and `/letters`. A scheduled job sends due letters and
 unlocks due capsules (and writes a notification):
@@ -247,7 +250,8 @@ backend/.venv/Scripts/python scripts/run_scheduler.py --once
 backend/.venv/Scripts/python scripts/migrate_guest_contributions.py --dry-run
 backend/.venv/Scripts/python scripts/migrate_guest_contributions.py
 
-# Encrypt existing capsule and letter text (set CONTENT_ENCRYPTION_KEY first)
+# Encrypt old plaintext and re-encrypt old-key ciphertext
+# (set the active key and old keys first during a rotation)
 backend/.venv/Scripts/python scripts/migrate_encrypt_content.py --dry-run
 backend/.venv/Scripts/python scripts/migrate_encrypt_content.py
 

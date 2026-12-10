@@ -82,6 +82,9 @@ class Settings(BaseSettings):
     # base64. Required in production and staging; see docs/SECURITY.md.
     content_encryption_key: str | None = None
     content_encryption_key_id: str = "v1"
+    # JSON object of old key id to key. Reads still work after a rotation,
+    # while new writes use the active key. Remove these after re-encryption.
+    content_encryption_old_keys: str | None = None
 
     # -- Email (optional; letters stay scheduled without it) --------------
     # Public web address used in verification and reset links.

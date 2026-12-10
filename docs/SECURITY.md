@@ -78,9 +78,29 @@ the endpoint answers 503.
   `scripts/migrate_encrypt_content.py` to encrypt them in place. The migration
   is idempotent and does not unset plaintext unless the new ciphertext
   decrypts to the same text.
-- The key id is stored in each envelope to detect a wrong key. This build has
-  one active key. A key rotation needs a planned re-encryption while the old
-  key is still available; do not change or delete the key before that.
+- The key id is stored in each envelope. One active key writes new values.
+  `CONTENT_ENCRYPTION_OLD_KEYS` is a JSON object of key id to key and lets old
+  values decrypt during a rotation. No key material is logged.
+
+### Rotating the content key
+
+1. Generate a new 32-byte key and choose a new id, for example `v2`.
+2. Set the active values to the new key and id. Put the old key in
+   `CONTENT_ENCRYPTION_OLD_KEYS`, for example
+   `{"v1":"<old-key>"}`. Deploy all three values together.
+3. Check that capsules and letters still open. New writes now use `v2`, and
+   old values still decrypt with `v1`.
+4. Run `scripts/migrate_encrypt_content.py --dry-run`, then run it without
+   `--dry-run`. It re-encrypts old-key values and encrypts any old plaintext.
+5. Run the dry run again. When it reports zero re-encrypted rows and zero
+   failures, every stored value uses `v2`.
+6. Remove `CONTENT_ENCRYPTION_OLD_KEYS` and redeploy. Archive the old key. Keep
+   it until old backups are no longer needed, because those backups still hold
+   `v1` ciphertext.
+
+If you must roll back after step 3, set the old key and id as active again,
+and add the new key to the old-key map so values written with `v2` still
+open.
 
 ## Backups
 
@@ -99,4 +119,3 @@ PowerShell versions are `scripts/backup_mongo.ps1` and
 - CSRF tokens for cookie-authenticated writes. The API uses SameSite cookies
   and JSON-only requests, but a dedicated token is still recommended.
 - A dedicated admin or abuse-report screen.
-- Encryption at rest (see above).

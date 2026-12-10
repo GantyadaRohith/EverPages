@@ -82,8 +82,9 @@ existence. The owner is always allowed.
 
 - Passwords: Argon2id via `argon2-cffi`, parameters from settings.
 - Capsule and letter text: AES-256-GCM with a key from the environment.
-  Ciphertext is bound to its collection, document and field with AAD. Old
-  plaintext rows stay readable until the migration runs.
+  Ciphertext is bound to its collection, document and field with AAD. One
+  active key writes; old keys in the key ring still decrypt during rotation.
+  Old plaintext rows stay readable until the migration runs.
 - Sessions: server-side records. The cookie carries a random token; MongoDB
   stores only its SHA-256 hash. A TTL index removes expired sessions.
 - Cookies: `HttpOnly`, `SameSite=Lax`, `Secure` in production, `Path=/`.

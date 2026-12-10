@@ -50,6 +50,9 @@ services:
         sync: false
       - key: CONTENT_ENCRYPTION_KEY_ID
         value: v1
+      # Only needed during a key rotation, until re-encryption finishes.
+      - key: CONTENT_ENCRYPTION_OLD_KEYS
+        sync: false
 
 # Optional Render cron job (may be a paid plan):
 #  - type: cron

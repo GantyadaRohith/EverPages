@@ -114,12 +114,15 @@
 - [x] Delivery decrypts only after a due letter is selected
 - [x] Production and staging refuse to start without a valid key
 - [x] Dev/test use a warning key derived from `SECRET_KEY`
+- [x] Key ring: active key for new writes, old keys for reads during rotation
+- [x] Migration re-encrypts old-key ciphertext to the active key
+- [x] Rotation steps and rollback documented
 
 ## Test results
 
 | Suite | Command | Before | After |
 | --- | --- | --- | --- |
-| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 103 passed |
+| Backend | `cd backend && ./.venv/Scripts/python -m pytest` | 68 passed | 109 passed |
 | Frontend | `cd frontend && npm test` | 16 passed (5 files) | 28 passed (8 files) |
 | Frontend typecheck | `npx tsc -b` | clean | clean |
 | Frontend build | `npm run build` | success | success |
@@ -136,8 +139,8 @@
 
 ## Known issues
 
-- One content key is active at a time. Key rotation needs a planned
-  re-encryption while the old key is still available.
+- Old keys must stay configured until `migrate_encrypt_content.py` reports no
+  re-encrypted rows and no failures.
 - Photo and audio content is not encrypted.
 - A failed letter is not retried automatically.
 - `SameSite=None` remains a documented fallback; the Vercel rewrite is the
